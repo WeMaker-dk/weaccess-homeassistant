@@ -55,13 +55,18 @@ class WeAccessApi:
             ) as resp:
                 if resp.status in (401, 403):
                     raise WeAccessAuthError(f"HTTP {resp.status}")
-                data = await resp.json(content_type=None)
+                try:
+                    data = await resp.json(content_type=None)
+                except ValueError:
+                    data = None
                 if resp.status >= 400:
                     msg = data.get("error") if isinstance(data, dict) else None
                     raise WeAccessError(msg or f"HTTP {resp.status}")
+                if not isinstance(data, dict):
+                    raise WeAccessError("Unexpected response from WeAccess")
                 return data
-        except aiohttp.ClientError as err:
-            raise WeAccessError(str(err)) from err
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise WeAccessError(str(err) or "Request timed out") from err
 
     async def site_name(self) -> str:
         data = await self._request("GET", "/doors")
@@ -70,7 +75,9 @@ class WeAccessApi:
     async def doors(self) -> dict[str, Door]:
         data = await self._request("GET", "/doors")
         out: dict[str, Door] = {}
-        for d in data.get("doors", []):
+        for d in data.get("doors") or []:
+            if not isinstance(d, dict) or not d.get("doorId"):
+                continue
             door = Door(
                 door_id=str(d["doorId"]),
                 name=str(d.get("name") or d["doorId"]),
@@ -79,6 +86,8 @@ class WeAccessApi:
             try:
                 al = await self._request("GET", f"/door/{door.door_id}/auto-lock")
                 door.auto_lock_seconds = al.get("autoLockSeconds")
+            except WeAccessAuthError:
+                raise
             except WeAccessError:
                 door.auto_lock_seconds = None
             out[door.door_id] = door

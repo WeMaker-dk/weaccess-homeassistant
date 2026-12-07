@@ -36,8 +36,8 @@ class WeAccessLock(WeAccessDoorEntity, LockEntity):
         except WeAccessError as err:
             # Surface the failure; never retry an unlock automatically.
             raise HomeAssistantError(f"WeAccess {action} failed: {err}") from err
-        self._attr_is_locked = action == "lock"
-        self.async_write_ha_state()
+        # Accepted only means queued; auto-lock may relock. Real state comes
+        # with the WeAccess state endpoint, so the state stays unknown here.
 
     async def async_lock(self, **kwargs: Any) -> None:
         await self._command("lock")
