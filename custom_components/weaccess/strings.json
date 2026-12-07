@@ -1,0 +1,27 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect WeAccess",
+        "data": {
+          "site_id": "Site ID",
+          "partner_key": "Partner key",
+          "api_key": "API key",
+          "base_url": "API URL"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Invalid credentials",
+      "cannot_connect": "Could not reach WeAccess"
+    },
+    "abort": {
+      "already_configured": "This site is already added"
+    }
+  },
+  "entity": {
+    "number": {
+      "auto_lock": { "name": "Auto-lock" }
+    }
+  }
+}
