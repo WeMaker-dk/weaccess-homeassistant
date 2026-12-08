@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+import json
 import logging
 from typing import Any
 
@@ -82,7 +83,7 @@ class WeAccessCoordinator(DataUpdateCoordinator[dict[str, Door]]):
         # current/next event), refreshed at most every PASSAGE_SOON_REFRESH.
         self.passage_soon: dict[str, tuple[str | None, list[PassageDay]]] = {}
         self._passage_soon_at: datetime | None = None
-        self._passage_soon_key: tuple[tuple[str, int, bool | None], ...] = ()
+        self._passage_soon_key: tuple[tuple[str, str, bool | None], ...] = ()
 
     async def _refresh_guests(self) -> None:
         try:
@@ -94,7 +95,13 @@ class WeAccessCoordinator(DataUpdateCoordinator[dict[str, Door]]):
 
     async def _refresh_passage_soon(self, doors: dict[str, Door]) -> None:
         now = dt_util.utcnow()
-        key = tuple(sorted((d, door.passage_windows, door.passage_enabled) for d, door in doors.items()))
+        # Window contents, not just their count, so an edited time refreshes too.
+        key = tuple(
+            sorted(
+                (d, json.dumps(door.passage_window_list, sort_keys=True, default=str), door.passage_enabled)
+                for d, door in doors.items()
+            )
+        )
         if (
             self._passage_soon_at is not None
             and now - self._passage_soon_at < PASSAGE_SOON_REFRESH
