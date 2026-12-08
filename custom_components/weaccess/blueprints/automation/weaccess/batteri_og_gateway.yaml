@@ -1,0 +1,104 @@
+# Managed by the WeAccess integration. Delete this line to keep your own changes.
+blueprint:
+  name: "WeAccess: Lavt batteri og gateway offline"
+  description: >-
+    Giver besked, når en WeAccess-lås får lavt batteri (grænsen sættes under
+    integrationens indstillinger), eller når låsens gateway har været offline
+    i et stykke tid. Uden gateway virker fjernoplåsning og nye koder ikke.
+  domain: automation
+  input:
+    battery_sensors:
+      name: Lavt batteri-sensorer
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - integration: weaccess
+              domain: binary_sensor
+              device_class: battery
+    gateway_sensors:
+      name: Gateway-sensorer
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - integration: weaccess
+              domain: binary_sensor
+              device_class: connectivity
+    gateway_minutes:
+      name: Gateway offline i
+      default: 15
+      selector:
+        number:
+          min: 1
+          max: 240
+          unit_of_measurement: min
+    notify_device:
+      name: Telefon (valgfri)
+      default: ""
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+
+variables:
+  notify_device: !input notify_device
+  gateway_minutes: !input gateway_minutes
+
+triggers:
+  - trigger: state
+    entity_id: !input battery_sensors
+    from: "off"
+    to: "on"
+    id: battery
+  - trigger: state
+    entity_id: !input gateway_sensors
+    from: "on"
+    to: "off"
+    for:
+      minutes: !input gateway_minutes
+    id: gateway_off
+  - trigger: state
+    entity_id: !input gateway_sensors
+    from: "off"
+    to: "on"
+    id: gateway_on
+
+conditions:
+  # Back online is only news if we said it was offline.
+  - condition: template
+    value_template: >-
+      {{ trigger.id != 'gateway_on'
+         or (now() - trigger.from_state.last_changed).total_seconds() >= gateway_minutes * 60 }}
+
+actions:
+  - variables:
+      lock_name: >-
+        {{ device_attr(device_id(trigger.entity_id), 'name_by_user')
+           or device_attr(device_id(trigger.entity_id), 'name') }}
+      message: >-
+        {% if trigger.id == 'battery' %}
+        {% set pct = device_entities(device_id(trigger.entity_id)) | select('match', 'sensor.')
+           | map('states') | select('is_number') | first | default('') %}
+        {{ lock_name }} har lavt batteri{{ ' (' ~ pct ~ ' %)' if pct }}. Skift batterierne snart.
+        {% elif trigger.id == 'gateway_off' %}
+        Gatewayen til {{ lock_name }} er offline. Fjernoplåsning og nye koder virker ikke, før den er online igen.
+        {% else %}
+        Gatewayen til {{ lock_name }} er online igen.
+        {% endif %}
+  - if:
+      - condition: template
+        value_template: "{{ notify_device != '' }}"
+    then:
+      - action: "notify.mobile_app_{{ device_attr(notify_device, 'name') | slugify }}"
+        data:
+          title: WeAccess
+          message: "{{ message }}"
+    else:
+      - action: persistent_notification.create
+        data:
+          title: WeAccess
+          message: "{{ message }}"
+
+mode: queued
+max: 20

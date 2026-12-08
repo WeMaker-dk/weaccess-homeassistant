@@ -1,0 +1,45 @@
+# Managed by the WeAccess integration. Delete this line to keep your own changes.
+blueprint:
+  name: "WeAccess: Gæsten er ankommet"
+  description: >-
+    Giver besked første gang en gæst bruger sin gæstekode. Virker for
+    gæsteadgange oprettet fra Home Assistant med "Opret gæsteadgang".
+  domain: automation
+  input:
+    notify_device:
+      name: Telefon (valgfri)
+      default: ""
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+
+variables:
+  notify_device: !input notify_device
+
+triggers:
+  - trigger: event
+    event_type: weaccess_guest_arrived
+
+actions:
+  - variables:
+      message: >-
+        {% set t = as_datetime(trigger.event.data.at or '') %}
+        {{ trigger.event.data.name or 'Gæsten' }} er ankommet og åbnede
+        {{ trigger.event.data.door_name }}{{ ' kl. ' ~ as_local(t).strftime('%H:%M') if t }}.
+  - if:
+      - condition: template
+        value_template: "{{ notify_device != '' }}"
+    then:
+      - action: "notify.mobile_app_{{ device_attr(notify_device, 'name') | slugify }}"
+        data:
+          title: "WeAccess: Gæst ankommet"
+          message: "{{ message }}"
+    else:
+      - action: persistent_notification.create
+        data:
+          title: "WeAccess: Gæst ankommet"
+          message: "{{ message }}"
+
+mode: queued
+max: 20

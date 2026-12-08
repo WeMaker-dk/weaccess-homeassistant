@@ -1,0 +1,86 @@
+# Managed by the WeAccess integration. Delete this line to keep your own changes.
+blueprint:
+  name: "WeAccess: Lås når alle er gået"
+  description: >-
+    Låser de valgte WeAccess-låse, når ingen af de valgte personer har været
+    hjemme i det valgte antal minutter. Personerne skal have Home
+    Assistant-appen med placering slået til. Låser ikke under en passage-tid.
+  domain: automation
+  input:
+    people:
+      name: Personer
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - domain: person
+    locks:
+      name: Låse
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - integration: weaccess
+              domain: lock
+    minutes:
+      name: Efter
+      default: 5
+      selector:
+        number:
+          min: 1
+          max: 60
+          unit_of_measurement: min
+    notify_device:
+      name: Telefon (valgfri)
+      description: Få besked, når låsene låses.
+      default: ""
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+
+trigger_variables:
+  people: !input people
+
+variables:
+  locks: !input locks
+  notify_device: !input notify_device
+
+triggers:
+  - trigger: template
+    value_template: "{{ people | select('is_state', 'home') | list | count == 0 }}"
+    for:
+      minutes: !input minutes
+
+conditions:
+  - condition: template
+    value_template: "{{ people | select('is_state', 'home') | list | count == 0 }}"
+
+actions:
+  - variables:
+      # Not locks in a running passage time, and not ones already locked.
+      to_lock: >-
+        {% set ns = namespace(out=[]) %}
+        {% for l in locks if not is_state(l, 'locked') %}
+          {% set sw = device_entities(device_id(l)) | select('match', 'switch\.')
+             | reject('is_state', 'unavailable') | list %}
+          {% set busy = sw | map('state_attr', 'passage_now') | reject('eq', false) | list %}
+          {% if not busy %}{% set ns.out = ns.out + [l] %}{% endif %}
+        {% endfor %}
+        {{ ns.out }}
+  - condition: template
+    value_template: "{{ to_lock | count > 0 }}"
+  - action: lock.lock
+    target:
+      entity_id: "{{ to_lock }}"
+  - if:
+      - condition: template
+        value_template: "{{ notify_device != '' }}"
+    then:
+      - action: "notify.mobile_app_{{ device_attr(notify_device, 'name') | slugify }}"
+        data:
+          title: WeAccess
+          message: >-
+            Alle er gået, så {{ to_lock | map('state_attr', 'friendly_name') | join(', ') }} er låst.
+
+mode: single

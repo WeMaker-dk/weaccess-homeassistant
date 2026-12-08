@@ -9,3 +9,14 @@ CONF_API_KEY = "api_key"
 CONF_SITE_ID = "site_id"
 
 SCAN_INTERVAL_SECONDS = 120
+
+# Options (set under the integration's "Configure").
+OPT_REQUIRE_CODE = "require_code"
+OPT_CODE_HASH = "code_hash"
+OPT_CODE_SALT = "code_salt"
+OPT_LOW_BATTERY = "low_battery_percent"
+DEFAULT_LOW_BATTERY = 20
+CODE_PATTERN = r"^[0-9]{4,8}$"
+
+# Fired once per guest access, the first time its code opens a door.
+EVENT_GUEST_ARRIVED = f"{DOMAIN}_guest_arrived"

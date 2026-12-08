@@ -1,4 +1,8 @@
-"""Lock platform. State is assumed until the WeAccess state endpoint exists."""
+"""Lock platform. Uses the reported state when the lock has one, else assumed.
+
+With "require code" on (integration options), unlocking from Home Assistant
+needs that code. Locking never does, so automations can always lock.
+"""
 
 from __future__ import annotations
 
@@ -6,11 +10,13 @@ from typing import Any
 
 from homeassistant.components.lock import LockEntity
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import WeAccessConfigEntry
 from .api import WeAccessError
+from .config_flow import code_matches
+from .const import OPT_REQUIRE_CODE
 from .entity import WeAccessDoorEntity
 
 
@@ -27,6 +33,13 @@ class WeAccessLock(WeAccessDoorEntity, LockEntity):
     def __init__(self, coordinator, door_id: str) -> None:
         super().__init__(coordinator, door_id)
         self._attr_unique_id = f"{door_id}_lock"
+
+    @property
+    def code_format(self) -> str | None:
+        # Empty is allowed so locking needs no code; unlocking is checked below.
+        if self.coordinator.config_entry.options.get(OPT_REQUIRE_CODE):
+            return r"^(|[0-9]{4,8})$"
+        return None
 
     @property
     def _known_state(self) -> str | None:
@@ -59,4 +72,9 @@ class WeAccessLock(WeAccessDoorEntity, LockEntity):
         await self._command("lock")
 
     async def async_unlock(self, **kwargs: Any) -> None:
+        options = self.coordinator.config_entry.options
+        if options.get(OPT_REQUIRE_CODE) and not await self.hass.async_add_executor_job(
+            code_matches, kwargs.get("code"), dict(options)
+        ):
+            raise ServiceValidationError("Wrong or missing code for unlocking")
         await self._command("unlock")

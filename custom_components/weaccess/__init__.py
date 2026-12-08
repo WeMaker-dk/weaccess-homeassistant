@@ -5,6 +5,8 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 import json
 import logging
+from pathlib import Path
+import shutil
 from typing import Any
 
 import voluptuous as vol
@@ -15,6 +17,7 @@ from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, Supp
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
@@ -27,6 +30,7 @@ from .const import (
     CONF_SITE_ID,
     DEFAULT_BASE_URL,
     DOMAIN,
+    EVENT_GUEST_ARRIVED,
     SCAN_INTERVAL_SECONDS,
 )
 
@@ -50,6 +54,20 @@ WEEKDAY_NUMBERS = {"mon": 1, "tue": 2, "wed": 3, "thu": 4, "fri": 5, "sat": 6, "
 EVENT_BUS_TYPE = f"{DOMAIN}_event"
 EVENT_OVERLAP = timedelta(hours=1)
 PASSAGE_SOON_REFRESH = timedelta(minutes=30)
+ARRIVAL_SLACK = timedelta(minutes=5)
+ARRIVED_KEEP = timedelta(days=60)
+BLUEPRINT_MARKER = "# Managed by the WeAccess integration"
+
+
+def _aware(value: str) -> datetime | None:
+    """API instant; naive values are UTC."""
+    try:
+        parsed = dt_util.parse_datetime(value)
+    except ValueError:
+        return None
+    if parsed is None:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=dt_util.UTC)
 
 
 class WeAccessCoordinator(DataUpdateCoordinator[dict[str, Door]]):
@@ -84,6 +102,70 @@ class WeAccessCoordinator(DataUpdateCoordinator[dict[str, Door]]):
         self.passage_soon: dict[str, tuple[str | None, list[PassageDay]]] = {}
         self._passage_soon_at: datetime | None = None
         self._passage_soon_key: tuple[tuple[str, str, bool | None], ...] = ()
+        # Guest accesses whose code has opened a door (EVENT_GUEST_ARRIVED
+        # fires once per guest), kept across restarts: visit id -> valid_to.
+        self._arrived_store: Store[dict[str, str]] = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.arrived")
+        self._arrived: dict[str, str] = {}
+
+    async def async_load_arrived(self) -> None:
+        data = await self._arrived_store.async_load()
+        self._arrived = {str(k): str(v) for k, v in data.items()} if isinstance(data, dict) else {}
+
+    def _guest_arrivals(self, events: list[DoorEvent], doors: dict[str, Door]) -> None:
+        """Fire EVENT_GUEST_ARRIVED the first time a guest's code is used.
+
+        Events carry the code user's name, not the guest access id, so the
+        match is name + door + validity. When that is not unique (two guests
+        with the same name at the same time), nothing is claimed.
+        """
+        guests = self.guests
+        changed = False
+        for e in events if guests else []:
+            if not (e.success and e.action == "unlock" and e.method == "code" and e.user_name):
+                continue
+            at = _aware(e.at)
+            if at is None:
+                continue
+            name = e.user_name.strip().casefold()
+            candidates = []
+            for g in guests or []:
+                start = _aware(g.valid_from)
+                end = _aware(g.valid_to)
+                if start is None or end is None or g.name.strip().casefold() != name:
+                    continue
+                if g.doors and e.door_id not in {d.door_id for d in g.doors}:
+                    continue
+                if start - ARRIVAL_SLACK <= at <= end + ARRIVAL_SLACK:
+                    candidates.append(g)
+            if len(candidates) != 1:
+                if len(candidates) > 1:
+                    _LOGGER.debug("Code unlock by %s matches several guests; no arrival sent", e.user_name)
+                continue
+            match = candidates[0]
+            if match.visit_id in self._arrived:
+                continue
+            self._arrived[match.visit_id] = match.valid_to
+            changed = True
+            self.hass.bus.async_fire(
+                EVENT_GUEST_ARRIVED,
+                {
+                    "guest_id": match.visit_id,
+                    "name": match.name,
+                    "door_id": e.door_id,
+                    "door_name": doors[e.door_id].name if e.door_id in doors else e.door_id,
+                    "valid_from": match.valid_from,
+                    "valid_to": match.valid_to,
+                    "at": e.at,
+                },
+            )
+        # Forget a guest only well after its access ended, so a re-read event
+        # can never announce it twice.
+        horizon = dt_util.utcnow() - ARRIVED_KEEP
+        expired = [k for k, v in self._arrived.items() if (end := _aware(v)) is not None and end < horizon]
+        for k in expired:
+            del self._arrived[k]
+        if changed or expired:
+            self._arrived_store.async_delay_save(lambda: dict(self._arrived), 5)
 
     async def _refresh_guests(self) -> None:
         try:
@@ -184,6 +266,7 @@ class WeAccessCoordinator(DataUpdateCoordinator[dict[str, Door]]):
                     "at": e.at,
                 },
             )
+        self._guest_arrivals(fresh, doors)
         return doors
 
 
@@ -217,7 +300,33 @@ def _resolve_doors(hass: HomeAssistant, entity_ids: list[str]) -> tuple[WeAccess
     return entry, door_ids
 
 
+def _install_blueprints(source: Path, target_root: Path) -> None:
+    """Copy the bundled blueprints into the config folder.
+
+    A file is written when missing, or replaced when it still carries our
+    marker line; remove the marker to keep your own edits.
+    """
+    for src in source.rglob("*.yaml"):
+        dst = target_root / src.relative_to(source)
+        new = src.read_text(encoding="utf-8")
+        if dst.exists():
+            old = dst.read_text(encoding="utf-8")
+            if old == new or not old.startswith(BLUEPRINT_MARKER):
+                continue
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        tmp = dst.with_suffix(".tmp")
+        tmp.write_text(new, encoding="utf-8")
+        shutil.move(tmp, dst)
+
+
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    try:
+        await hass.async_add_executor_job(
+            _install_blueprints, Path(__file__).parent / "blueprints", Path(hass.config.path("blueprints"))
+        )
+    except OSError as err:
+        _LOGGER.warning("Could not install the WeAccess blueprints: %s", err)
+
     async def create_guest(call: ServiceCall) -> ServiceResponse:
         entry, door_ids = _resolve_doors(hass, call.data[ATTR_ENTITY_ID])
         valid_from = _to_utc(call.data["valid_from"])
@@ -373,10 +482,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: WeAccessConfigEntry) -> 
         entry.data[CONF_SITE_ID],
     )
     coordinator = WeAccessCoordinator(hass, entry, api)
+    await coordinator.async_load_arrived()
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     return True
+
+
+async def _async_options_updated(hass: HomeAssistant, entry: WeAccessConfigEntry) -> None:
+    await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: WeAccessConfigEntry) -> bool:

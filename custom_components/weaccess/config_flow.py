@@ -2,21 +2,33 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import re
+import secrets
 from typing import Any
 
 import voluptuous as vol
 
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
+from homeassistant.core import callback
+from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import WeAccessApi, WeAccessAuthError, WeAccessError
 from .const import (
+    CODE_PATTERN,
     CONF_API_KEY,
     CONF_BASE_URL,
     CONF_PARTNER_KEY,
     CONF_SITE_ID,
     DEFAULT_BASE_URL,
+    DEFAULT_LOW_BATTERY,
     DOMAIN,
+    OPT_CODE_HASH,
+    OPT_CODE_SALT,
+    OPT_LOW_BATTERY,
+    OPT_REQUIRE_CODE,
 )
 
 SCHEMA = vol.Schema(
@@ -27,10 +39,28 @@ SCHEMA = vol.Schema(
         vol.Optional(CONF_BASE_URL, default=DEFAULT_BASE_URL): str,
     }
 )
+NEW_CODE = "new_code"
+
+
+def hash_code(code: str, salt: str) -> str:
+    return hashlib.pbkdf2_hmac("sha256", code.encode(), bytes.fromhex(salt), 100_000).hex()
+
+
+def code_matches(code: str | None, options: dict[str, Any]) -> bool:
+    stored = options.get(OPT_CODE_HASH)
+    salt = options.get(OPT_CODE_SALT)
+    if not code or not stored or not salt:
+        return False
+    return hmac.compare_digest(hash_code(code, salt), stored)
 
 
 class WeAccessConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
+        return WeAccessOptionsFlow()
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
@@ -55,3 +85,51 @@ class WeAccessConfigFlow(ConfigFlow, domain=DOMAIN):
             else:
                 return self.async_create_entry(title=f"WeAccess {title}", data=data)
         return self.async_show_form(step_id="user", data_schema=SCHEMA, errors=errors)
+
+
+class WeAccessOptionsFlow(OptionsFlow):
+    """Code for unlocking from Home Assistant, and the low-battery limit.
+
+    The code is stored only as a salted hash. Leaving the new code empty
+    keeps the current one.
+    """
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        current = dict(self.config_entry.options)
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            require = bool(user_input.get(OPT_REQUIRE_CODE))
+            new_code = str(user_input.get(NEW_CODE) or "").strip()
+            options: dict[str, Any] = {
+                OPT_REQUIRE_CODE: require,
+                OPT_LOW_BATTERY: int(user_input.get(OPT_LOW_BATTERY, DEFAULT_LOW_BATTERY)),
+            }
+            if new_code and not re.match(CODE_PATTERN, new_code):
+                errors[NEW_CODE] = "invalid_code"
+            elif new_code:
+                salt = secrets.token_hex(16)
+                options[OPT_CODE_SALT] = salt
+                options[OPT_CODE_HASH] = await self.hass.async_add_executor_job(hash_code, new_code, salt)
+            elif require and current.get(OPT_CODE_HASH):
+                options[OPT_CODE_SALT] = current.get(OPT_CODE_SALT)
+                options[OPT_CODE_HASH] = current.get(OPT_CODE_HASH)
+            elif require:
+                errors[NEW_CODE] = "code_required"
+            if not errors:
+                return self.async_create_entry(data=options)
+        schema = vol.Schema(
+            {
+                vol.Required(OPT_REQUIRE_CODE, default=bool(current.get(OPT_REQUIRE_CODE, False))): bool,
+                vol.Optional(NEW_CODE): selector.TextSelector(
+                    selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+                ),
+                vol.Required(
+                    OPT_LOW_BATTERY, default=int(current.get(OPT_LOW_BATTERY, DEFAULT_LOW_BATTERY))
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=5, max=60, step=5, unit_of_measurement="%", mode=selector.NumberSelectorMode.SLIDER
+                    )
+                ),
+            }
+        )
+        return self.async_show_form(step_id="init", data_schema=schema, errors=errors)

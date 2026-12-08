@@ -33,6 +33,9 @@
     "binary_sensor": {
       "gateway": {
         "name": "Gateway"
+      },
+      "low_battery": {
+        "name": "Low battery"
       }
     },
     "event": {
@@ -43,7 +46,8 @@
             "state": {
               "unlock": "Unlocked",
               "lock": "Locked",
-              "other": "Other"
+              "other": "Other",
+              "failed": "Failed attempt"
             }
           }
         }
@@ -153,6 +157,27 @@
         "sat": "Saturday",
         "sun": "Sunday"
       }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "WeAccess options",
+        "description": "Require a code when a lock is unlocked from Home Assistant (dashboard, voice, automations). Locking never needs a code.",
+        "data": {
+          "require_code": "Require code to unlock",
+          "new_code": "New code (4-8 digits)",
+          "low_battery_percent": "Low battery warning at"
+        },
+        "data_description": {
+          "new_code": "Leave empty to keep the current code.",
+          "low_battery_percent": "The Low battery sensor turns on at or below this level."
+        }
+      }
+    },
+    "error": {
+      "invalid_code": "The code must be 4-8 digits",
+      "code_required": "Enter a code to turn this on"
     }
   }
 }

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
 from homeassistant.components.switch import SwitchEntity
@@ -12,8 +13,12 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import WeAccessConfigEntry
 from .api import WeAccessError
+from homeassistant.util import dt as dt_util
+
+from .calendar import passage_events
 from .entity import WeAccessDoorEntity
 
+PASSAGE_MARGIN = timedelta(minutes=5)
 WEEKDAYS = {1: "mon", 2: "tue", 3: "wed", 4: "thu", 5: "fri", 6: "sat", 7: "sun"}
 
 
@@ -83,7 +88,27 @@ class WeAccessPassageSchedule(WeAccessDoorEntity, SwitchEntity):
         return {
             "time_windows": door.passage_windows,
             "times": [describe_window(w) for w in door.passage_window_list],
+            "passage_now": self._passage_now(door),
         }
+
+    def _passage_now(self, door) -> bool | None:
+        """True around a running passage time, None when not known.
+
+        The window is widened by PASSAGE_MARGIN on both sides, because this
+        attribute is only rewritten on each refresh. Automations that lock
+        should act only on False.
+        """
+        if not door.passage_enabled:
+            return False
+        soon = self.coordinator.passage_soon.get(self._door_id)
+        if soon is None:
+            return None
+        tz_name, days = soon
+        now = dt_util.now()
+        return any(
+            ev.start - PASSAGE_MARGIN <= now < ev.end + PASSAGE_MARGIN
+            for ev in passage_events(self._door_id, door, tz_name, days)
+        )
 
     async def _set(self, enabled: bool) -> None:
         try:

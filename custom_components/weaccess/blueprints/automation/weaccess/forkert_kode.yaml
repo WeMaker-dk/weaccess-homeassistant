@@ -1,0 +1,82 @@
+# Managed by the WeAccess integration. Delete this line to keep your own changes.
+blueprint:
+  name: "WeAccess: Advarsel ved forkert kode"
+  description: >-
+    Advarer, når nogen prøver en forkert PIN-kode eller et ukendt kort på en
+    WeAccess-lås. Højst én besked inden for den valgte pause, så flere
+    forsøg i træk ikke giver en strøm af beskeder.
+  domain: automation
+  input:
+    activity:
+      name: Låse
+      description: Vælg "Aktivitet" for de låse, du vil følge.
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - integration: weaccess
+              domain: event
+    cooldown:
+      name: Pause mellem beskeder
+      default: 10
+      selector:
+        number:
+          min: 0
+          max: 120
+          unit_of_measurement: min
+    notify_device:
+      name: Telefon (valgfri)
+      default: ""
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+
+variables:
+  notify_device: !input notify_device
+  cooldown: !input cooldown
+
+triggers:
+  - trigger: state
+    entity_id: !input activity
+
+conditions:
+  - condition: template
+    value_template: >-
+      {{ trigger.from_state is not none
+         and trigger.from_state.state != 'unavailable'
+         and trigger.to_state.state not in ['unavailable', 'unknown']
+         and trigger.to_state.attributes.event_type == 'failed' }}
+
+actions:
+  - variables:
+      lock_name: >-
+        {{ device_attr(device_id(trigger.entity_id), 'name_by_user')
+           or device_attr(device_id(trigger.entity_id), 'name') }}
+      how: >-
+        {{ {'code': 'forkert PIN-kode', 'card': 'ukendt kort',
+            'fingerprint': 'ukendt fingeraftryk'}.get(trigger.to_state.attributes.method, 'afvist forsøg') }}
+      at: >-
+        {% set t = as_datetime(trigger.to_state.attributes.at or '') %}
+        {{ as_local(t).strftime('%H:%M') if t else now().strftime('%H:%M') }}
+      message: "{{ lock_name }}: {{ how }} kl. {{ at }}."
+  - if:
+      - condition: template
+        value_template: "{{ notify_device != '' }}"
+    then:
+      - action: "notify.mobile_app_{{ device_attr(notify_device, 'name') | slugify }}"
+        data:
+          title: "WeAccess: Forkert kode"
+          message: "{{ message }}"
+    else:
+      - action: persistent_notification.create
+        data:
+          title: "WeAccess: Forkert kode"
+          message: "{{ message }}"
+
+  # Pause: further attempts in this time are ignored (mode single).
+  - delay:
+      minutes: "{{ cooldown }}"
+
+mode: single
+max_exceeded: silent

@@ -9,7 +9,8 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from . import WeAccessConfigEntry
 from .entity import WeAccessDoorEntity
 
-EVENT_TYPES = ["unlock", "lock", "other"]
+# "failed": a refused attempt (e.g. a wrong PIN), whatever it tried to do.
+EVENT_TYPES = ["unlock", "lock", "failed", "other"]
 
 
 async def async_setup_entry(
@@ -33,9 +34,15 @@ class WeAccessDoorActivity(WeAccessDoorEntity, EventEntity):
             if e.door_id != self._door_id:
                 continue
             self._trigger_event(
-                e.action if e.action in EVENT_TYPES else "other",
+                event_type(e.action, e.success),
                 {"method": e.method, "success": e.success, "user_name": e.user_name, "at": e.at},
             )
             # One state write per event, so automations see every event.
             self.async_write_ha_state()
         super()._handle_coordinator_update()
+
+
+def event_type(action: str, success: bool) -> str:
+    if not success:
+        return "failed"
+    return action if action in ("unlock", "lock") else "other"
