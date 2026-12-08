@@ -193,7 +193,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
     async def add_passage(call: ServiceCall) -> ServiceResponse:
         entry, door_ids = _resolve_doors(hass, call.data[ATTR_ENTITY_ID])
-        if call.data["start_time"].second or call.data["end_time"].second:
+        if any(t.second or t.microsecond for t in (call.data["start_time"], call.data["end_time"])):
             raise ServiceValidationError("Use whole minutes (HH:MM) for passage times")
         start: str = call.data["start_time"].strftime("%H:%M")
         end: str = call.data["end_time"].strftime("%H:%M")
