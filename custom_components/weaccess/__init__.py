@@ -87,7 +87,8 @@ class WeAccessCoordinator(DataUpdateCoordinator[dict[str, Door]]):
 
     async def _refresh_guests(self) -> None:
         try:
-            self.guests = await self.api.guest_accesses()
+            # Ended ones too (last 30 days), so overviews can show recent guests.
+            self.guests = await self.api.guest_accesses(include_ended=True)
         except WeAccessAuthError:
             raise
         except WeAccessError as err:

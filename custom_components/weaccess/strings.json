@@ -57,6 +57,9 @@
     "sensor": {
       "guest_accesses": {
         "name": "Guest accesses"
+      },
+      "door_guests": {
+        "name": "Guest codes"
       }
     }
   },
