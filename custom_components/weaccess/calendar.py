@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, time, timedelta
+import asyncio
+from datetime import date, datetime, time, timedelta, timezone
 import logging
 from zoneinfo import ZoneInfo
 
@@ -13,11 +14,13 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
 from . import WeAccessConfigEntry, WeAccessCoordinator
-from .api import GuestAccess, WeAccessAuthError, WeAccessError
+from .api import Door, GuestAccess, PassageDay, WeAccessAuthError, WeAccessError
 from .entity import site_device
 
 _LOGGER = logging.getLogger(__name__)
-MAX_PASSAGE_DAYS = 62
+SCHEDULE_CHUNK_DAYS = 366  # the API's maximum span per request
+MAX_RANGE_DAYS = 3 * 366  # beyond this a calendar view is not useful
+PARALLEL_REQUESTS = 4
 
 
 async def async_setup_entry(
@@ -26,9 +29,20 @@ async def async_setup_entry(
     async_add_entities([WeAccessAccessCalendar(entry.runtime_data, entry.title)])
 
 
+def _parse_instant(value: str) -> datetime | None:
+    """ISO string -> aware datetime; a missing offset is taken as UTC."""
+    try:
+        parsed = dt_util.parse_datetime(value)
+    except ValueError:
+        return None
+    if parsed is None:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
 def _guest_event(g: GuestAccess) -> CalendarEvent | None:
-    start = dt_util.parse_datetime(g.valid_from)
-    end = dt_util.parse_datetime(g.valid_to)
+    start = _parse_instant(g.valid_from)
+    end = _parse_instant(g.valid_to)
     if start is None or end is None or end <= start:
         return None
     lines = [f"Code: {g.code_masked}" if g.code_masked else "Code: hidden"]
@@ -46,6 +60,33 @@ def _guest_event(g: GuestAccess) -> CalendarEvent | None:
     )
 
 
+def passage_events(door_id: str, door: Door, tz_name: str | None, days: list[PassageDay]) -> list[CalendarEvent]:
+    try:
+        tz = ZoneInfo(tz_name) if tz_name else dt_util.get_default_time_zone()
+    except (KeyError, ValueError):
+        tz = dt_util.get_default_time_zone()
+    out: list[CalendarEvent] = []
+    for d in days:
+        try:
+            day = date.fromisoformat(d.date)
+            s = datetime.combine(day, time.fromisoformat(d.start_time), tz)
+            e = datetime.combine(day, time.fromisoformat(d.end_time), tz)
+        except ValueError:
+            continue
+        if e <= s:
+            continue
+        out.append(
+            CalendarEvent(
+                start=dt_util.as_local(s),
+                end=dt_util.as_local(e),
+                summary=f"Passage: {door.name}",
+                description="Door stays unlocked",
+                uid=f"passage_{door_id}_{d.date}",
+            )
+        )
+    return out
+
+
 class WeAccessAccessCalendar(CoordinatorEntity[WeAccessCoordinator], CalendarEntity):
     _attr_has_entity_name = True
     _attr_translation_key = "access"
@@ -57,13 +98,18 @@ class WeAccessAccessCalendar(CoordinatorEntity[WeAccessCoordinator], CalendarEnt
 
     @property
     def event(self) -> CalendarEvent | None:
-        """The current or next guest access (passage times only in the calendar view)."""
+        """Current or next event, from data the coordinator already holds."""
         now = dt_util.now()
-        upcoming = [
+        candidates: list[CalendarEvent] = [
             ev
             for g in self.coordinator.guests or []
-            if g.status != "cancelled" and (ev := _guest_event(g)) is not None and ev.end > now
+            if g.status != "cancelled" and (ev := _guest_event(g)) is not None
         ]
+        doors = self.coordinator.data or {}
+        for door_id, (tz_name, days) in self.coordinator.passage_soon.items():
+            if door_id in doors:
+                candidates.extend(passage_events(door_id, doors[door_id], tz_name, days))
+        upcoming = [ev for ev in candidates if ev.end > now]
         return min(upcoming, key=lambda ev: ev.start, default=None)
 
     async def async_get_events(
@@ -72,7 +118,10 @@ class WeAccessAccessCalendar(CoordinatorEntity[WeAccessCoordinator], CalendarEnt
         events: list[CalendarEvent] = []
         try:
             guests = await self.coordinator.api.guest_accesses(include_ended=True)
-        except WeAccessError:
+        except WeAccessAuthError:
+            raise
+        except WeAccessError as err:
+            _LOGGER.warning("WeAccess guest list unavailable, showing the last known list: %s", err)
             guests = self.coordinator.guests
         for g in guests or []:
             ev = _guest_event(g)
@@ -82,41 +131,36 @@ class WeAccessAccessCalendar(CoordinatorEntity[WeAccessCoordinator], CalendarEnt
         return sorted(events, key=lambda ev: ev.start)
 
     async def _passage_events(self, start_date: datetime, end_date: datetime) -> list[CalendarEvent]:
-        first: date = dt_util.as_local(start_date).date() - timedelta(days=1)
-        last: date = min(dt_util.as_local(end_date).date(), first + timedelta(days=MAX_PASSAGE_DAYS))
-        out: list[CalendarEvent] = []
-        for door_id, door in (self.coordinator.data or {}).items():
-            if not door.passage_enabled or door.passage_windows == 0:
-                continue
-            try:
-                tz_name, days = await self.coordinator.api.passage_days(
-                    door_id, first.isoformat(), last.isoformat()
-                )
-            except WeAccessAuthError:
-                raise
-            except WeAccessError as err:
-                _LOGGER.debug("Passage schedule for %s unavailable: %s", door_id, err)
-                continue
-            try:
-                tz = ZoneInfo(tz_name) if tz_name else dt_util.get_default_time_zone()
-            except (KeyError, ValueError):
-                tz = dt_util.get_default_time_zone()
-            for d in days:
+        # Schedule dates are local to each door's time zone; pad a day on
+        # both ends and filter by instant afterwards.
+        first = dt_util.as_utc(start_date).date() - timedelta(days=1)
+        last = dt_util.as_utc(end_date).date() + timedelta(days=1)
+        if (last - first).days > MAX_RANGE_DAYS:
+            last = first + timedelta(days=MAX_RANGE_DAYS)
+        chunks: list[tuple[date, date]] = []
+        cur = first
+        while cur <= last:
+            chunk_end = min(cur + timedelta(days=SCHEDULE_CHUNK_DAYS - 1), last)
+            chunks.append((cur, chunk_end))
+            cur = chunk_end + timedelta(days=1)
+
+        doors = {
+            door_id: door
+            for door_id, door in (self.coordinator.data or {}).items()
+            if door.passage_enabled and door.passage_windows > 0
+        }
+        limiter = asyncio.Semaphore(PARALLEL_REQUESTS)
+
+        async def fetch(door_id: str, a: date, b: date) -> list[CalendarEvent]:
+            async with limiter:
                 try:
-                    day = date.fromisoformat(d.date)
-                    s = datetime.combine(day, time.fromisoformat(d.start_time), tz)
-                    e = datetime.combine(day, time.fromisoformat(d.end_time), tz)
-                except ValueError:
-                    continue
-                if e <= s or e <= start_date or s >= end_date:
-                    continue
-                out.append(
-                    CalendarEvent(
-                        start=dt_util.as_local(s),
-                        end=dt_util.as_local(e),
-                        summary=f"Passage: {door.name}",
-                        description="Door stays unlocked",
-                        uid=f"passage_{door_id}_{d.date}",
-                    )
-                )
-        return out
+                    tz_name, days = await self.coordinator.api.passage_days(door_id, a.isoformat(), b.isoformat())
+                except WeAccessAuthError:
+                    raise
+                except WeAccessError as err:
+                    _LOGGER.debug("Passage schedule for %s unavailable: %s", door_id, err)
+                    return []
+            return passage_events(door_id, doors[door_id], tz_name, days)
+
+        results = await asyncio.gather(*(fetch(d, a, b) for d in doors for a, b in chunks))
+        return [ev for evs in results for ev in evs if ev.end > start_date and ev.start < end_date]

@@ -18,7 +18,7 @@ from homeassistant.helpers.typing import ConfigType
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .api import Door, DoorEvent, GuestAccess, WeAccessApi, WeAccessAuthError, WeAccessError
+from .api import Door, DoorEvent, GuestAccess, PassageDay, WeAccessApi, WeAccessAuthError, WeAccessError
 from .const import (
     CONF_API_KEY,
     CONF_BASE_URL,
@@ -48,6 +48,7 @@ SERVICE_REMOVE_PASSAGE = "remove_passage_time"
 WEEKDAY_NUMBERS = {"mon": 1, "tue": 2, "wed": 3, "thu": 4, "fri": 5, "sat": 6, "sun": 7}
 EVENT_BUS_TYPE = f"{DOMAIN}_event"
 EVENT_OVERLAP = timedelta(hours=1)
+PASSAGE_SOON_REFRESH = timedelta(minutes=30)
 
 
 class WeAccessCoordinator(DataUpdateCoordinator[dict[str, Door]]):
@@ -77,6 +78,47 @@ class WeAccessCoordinator(DataUpdateCoordinator[dict[str, Door]]):
         # None = the API has no guest list yet.
         self.guests: list[GuestAccess] | None = None
         self.site_id = api.site_id
+        # Passage days for today and tomorrow per door (for the calendar's
+        # current/next event), refreshed at most every PASSAGE_SOON_REFRESH.
+        self.passage_soon: dict[str, tuple[str | None, list[PassageDay]]] = {}
+        self._passage_soon_at: datetime | None = None
+        self._passage_soon_key: tuple[tuple[str, int, bool | None], ...] = ()
+
+    async def _refresh_guests(self) -> None:
+        try:
+            self.guests = await self.api.guest_accesses()
+        except WeAccessAuthError:
+            raise
+        except WeAccessError as err:
+            _LOGGER.debug("Guest list unavailable, keeping the last one: %s", err)
+
+    async def _refresh_passage_soon(self, doors: dict[str, Door]) -> None:
+        now = dt_util.utcnow()
+        key = tuple(sorted((d, door.passage_windows, door.passage_enabled) for d, door in doors.items()))
+        if (
+            self._passage_soon_at is not None
+            and now - self._passage_soon_at < PASSAGE_SOON_REFRESH
+            and key == self._passage_soon_key
+        ):
+            return
+        today = dt_util.now().date()
+        soon: dict[str, tuple[str | None, list[PassageDay]]] = {}
+        for door_id, door in doors.items():
+            if not door.passage_enabled or door.passage_windows == 0:
+                continue
+            try:
+                soon[door_id] = await self.api.passage_days(
+                    door_id, (today - timedelta(days=1)).isoformat(), (today + timedelta(days=2)).isoformat()
+                )
+            except WeAccessAuthError:
+                raise
+            except WeAccessError as err:
+                _LOGGER.debug("Passage schedule for %s unavailable: %s", door_id, err)
+                if door_id in self.passage_soon:
+                    soon[door_id] = self.passage_soon[door_id]
+        self.passage_soon = soon
+        self._passage_soon_at = now
+        self._passage_soon_key = key
 
     def _events_request(self) -> tuple[str, str | None]:
         """(since, after_id) for the next events call."""
@@ -95,7 +137,9 @@ class WeAccessCoordinator(DataUpdateCoordinator[dict[str, Door]]):
             doors = await self.api.doors()
             since, after_id = self._events_request()
             events, cursor, last_id, has_more = await self.api.events_since(since, after_id)
-            self.guests = await self.api.guest_accesses()
+            # Extras: a failure here must not take the locks offline.
+            await self._refresh_guests()
+            await self._refresh_passage_soon(doors)
         except WeAccessAuthError as err:
             raise ConfigEntryAuthFailed(str(err)) from err
         except WeAccessError as err:
