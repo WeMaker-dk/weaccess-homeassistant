@@ -1,0 +1,40 @@
+create_guest_access:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          integration: weaccess
+          domain: lock
+          multiple: true
+    name:
+      required: true
+      example: "Håndværker"
+      selector:
+        text:
+    valid_from:
+      required: true
+      selector:
+        datetime:
+    valid_to:
+      required: true
+      selector:
+        datetime:
+    code:
+      required: false
+      example: "4826"
+      selector:
+        text:
+delete_guest_access:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          integration: weaccess
+          domain: lock
+          multiple: true
+    guest_id:
+      required: true
+      selector:
+        text:

@@ -1,0 +1,39 @@
+"""Door events (who unlocked, and how) as Home Assistant event entities."""
+
+from __future__ import annotations
+
+from homeassistant.components.event import EventEntity
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+
+from . import WeAccessConfigEntry
+from .entity import WeAccessDoorEntity
+
+EVENT_TYPES = ["unlock", "lock", "other"]
+
+
+async def async_setup_entry(
+    hass: HomeAssistant, entry: WeAccessConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
+) -> None:
+    coordinator = entry.runtime_data
+    async_add_entities(WeAccessDoorActivity(coordinator, door_id) for door_id in coordinator.data)
+
+
+class WeAccessDoorActivity(WeAccessDoorEntity, EventEntity):
+    _attr_translation_key = "activity"
+    _attr_event_types = EVENT_TYPES
+
+    def __init__(self, coordinator, door_id: str) -> None:
+        super().__init__(coordinator, door_id)
+        self._attr_unique_id = f"{door_id}_activity"
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        for e in self.coordinator.new_events:
+            if e.door_id != self._door_id:
+                continue
+            self._trigger_event(
+                e.action if e.action in EVENT_TYPES else "other",
+                {"method": e.method, "success": e.success, "user_name": e.user_name, "at": e.at},
+            )
+        super()._handle_coordinator_update()

@@ -21,7 +21,75 @@
   },
   "entity": {
     "number": {
-      "auto_lock": { "name": "Auto-lock" }
+      "auto_lock": {
+        "name": "Auto-lock"
+      }
+    },
+    "switch": {
+      "passage_schedule": {
+        "name": "Passage schedule"
+      }
+    },
+    "binary_sensor": {
+      "gateway": {
+        "name": "Gateway"
+      }
+    },
+    "event": {
+      "activity": {
+        "name": "Activity",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "unlock": "Unlocked",
+              "lock": "Locked",
+              "other": "Other"
+            }
+          }
+        }
+      }
+    }
+  },
+  "services": {
+    "create_guest_access": {
+      "name": "Create guest access",
+      "description": "Gives a guest a temporary PIN code on the chosen locks.",
+      "fields": {
+        "entity_id": {
+          "name": "Locks",
+          "description": "WeAccess locks the guest may open (same site)."
+        },
+        "name": {
+          "name": "Guest name",
+          "description": "Shown in the WeAccess activity log."
+        },
+        "valid_from": {
+          "name": "Valid from",
+          "description": "When the code starts working."
+        },
+        "valid_to": {
+          "name": "Valid to",
+          "description": "When the code stops working."
+        },
+        "code": {
+          "name": "PIN code",
+          "description": "Optional, 4-9 digits, not starting with 0. Left empty, WeAccess picks one."
+        }
+      }
+    },
+    "delete_guest_access": {
+      "name": "Delete guest access",
+      "description": "Removes a guest access before it expires.",
+      "fields": {
+        "entity_id": {
+          "name": "Locks",
+          "description": "WeAccess locks the guest may open (same site)."
+        },
+        "guest_id": {
+          "name": "Guest ID",
+          "description": "The guest_id returned when the access was created."
+        }
+      }
     }
   }
 }

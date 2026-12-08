@@ -23,12 +23,27 @@ async def async_setup_entry(
 
 class WeAccessLock(WeAccessDoorEntity, LockEntity):
     _attr_name = None
-    _attr_assumed_state = True
 
     def __init__(self, coordinator, door_id: str) -> None:
         super().__init__(coordinator, door_id)
         self._attr_unique_id = f"{door_id}_lock"
-        self._attr_is_locked = None
+
+    @property
+    def _known_state(self) -> str | None:
+        door = self.door
+        if door is None or door.lock_state not in ("locked", "unlocked"):
+            return None
+        return door.lock_state
+
+    @property
+    def assumed_state(self) -> bool:
+        # Without a reported state, show both lock and unlock buttons.
+        return self._known_state is None
+
+    @property
+    def is_locked(self) -> bool | None:
+        state = self._known_state
+        return None if state is None else state == "locked"
 
     async def _command(self, action: str) -> None:
         try:
@@ -36,8 +51,9 @@ class WeAccessLock(WeAccessDoorEntity, LockEntity):
         except WeAccessError as err:
             # Surface the failure; never retry an unlock automatically.
             raise HomeAssistantError(f"WeAccess {action} failed: {err}") from err
-        # Accepted only means queued; auto-lock may relock. Real state comes
-        # with the WeAccess state endpoint, so the state stays unknown here.
+        # Accepted only means queued; the reported state follows on the next
+        # refresh (auto-lock may already have relocked by then).
+        await self.coordinator.async_request_refresh()
 
     async def async_lock(self, **kwargs: Any) -> None:
         await self._command("lock")

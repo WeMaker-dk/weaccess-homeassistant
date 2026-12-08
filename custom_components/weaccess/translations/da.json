@@ -1,0 +1,95 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Forbind WeAccess",
+        "data": {
+          "site_id": "Site ID",
+          "partner_key": "Partner key",
+          "api_key": "API key",
+          "base_url": "API URL"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Forkerte oplysninger",
+      "cannot_connect": "Kunne ikke nå WeAccess"
+    },
+    "abort": {
+      "already_configured": "Dette site er allerede tilføjet"
+    }
+  },
+  "entity": {
+    "number": {
+      "auto_lock": {
+        "name": "Auto-lås"
+      }
+    },
+    "switch": {
+      "passage_schedule": {
+        "name": "Passage-skema"
+      }
+    },
+    "binary_sensor": {
+      "gateway": {
+        "name": "Gateway"
+      }
+    },
+    "event": {
+      "activity": {
+        "name": "Aktivitet",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "unlock": "Låst op",
+              "lock": "Låst",
+              "other": "Andet"
+            }
+          }
+        }
+      }
+    }
+  },
+  "services": {
+    "create_guest_access": {
+      "name": "Opret gæsteadgang",
+      "description": "Giver en gæst en midlertidig PIN-kode på de valgte låse.",
+      "fields": {
+        "entity_id": {
+          "name": "Låse",
+          "description": "WeAccess-låse gæsten må åbne (samme site)."
+        },
+        "name": {
+          "name": "Gæstens navn",
+          "description": "Vises i WeAccess-aktivitetsloggen."
+        },
+        "valid_from": {
+          "name": "Gyldig fra",
+          "description": "Hvornår koden begynder at virke."
+        },
+        "valid_to": {
+          "name": "Gyldig til",
+          "description": "Hvornår koden holder op med at virke."
+        },
+        "code": {
+          "name": "PIN-kode",
+          "description": "Valgfri, 4-9 cifre, må ikke starte med 0. Tom = WeAccess vælger en."
+        }
+      }
+    },
+    "delete_guest_access": {
+      "name": "Slet gæsteadgang",
+      "description": "Fjerner en gæsteadgang før den udløber.",
+      "fields": {
+        "entity_id": {
+          "name": "Låse",
+          "description": "WeAccess-låse gæsten må åbne (samme site)."
+        },
+        "guest_id": {
+          "name": "Gæste-ID",
+          "description": "Det guest_id du fik, da adgangen blev oprettet."
+        }
+      }
+    }
+  }
+}

@@ -2,28 +2,46 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 import logging
 
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryAuthFailed
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+import voluptuous as vol
 
-from .api import Door, WeAccessApi, WeAccessAuthError, WeAccessError
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
+from homeassistant.const import ATTR_ENTITY_ID, Platform
+from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
+from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError, ServiceValidationError
+from homeassistant.helpers import config_validation as cv, entity_registry as er
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.typing import ConfigType
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
+
+from .api import Door, DoorEvent, WeAccessApi, WeAccessAuthError, WeAccessError
 from .const import (
     CONF_API_KEY,
     CONF_BASE_URL,
     CONF_PARTNER_KEY,
     CONF_SITE_ID,
     DEFAULT_BASE_URL,
+    DOMAIN,
     SCAN_INTERVAL_SECONDS,
 )
 
 _LOGGER = logging.getLogger(__name__)
-PLATFORMS = [Platform.LOCK, Platform.NUMBER]
+PLATFORMS = [
+    Platform.BINARY_SENSOR,
+    Platform.EVENT,
+    Platform.LOCK,
+    Platform.NUMBER,
+    Platform.SENSOR,
+    Platform.SWITCH,
+]
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+SERVICE_CREATE_GUEST = "create_guest_access"
+SERVICE_DELETE_GUEST = "delete_guest_access"
+EVENT_BUS_TYPE = f"{DOMAIN}_event"
 
 
 class WeAccessCoordinator(DataUpdateCoordinator[dict[str, Door]]):
@@ -36,17 +54,129 @@ class WeAccessCoordinator(DataUpdateCoordinator[dict[str, Door]]):
             update_interval=timedelta(seconds=SCAN_INTERVAL_SECONDS),
         )
         self.api = api
+        # Events newer than this are fetched; starts at "now" so history is
+        # not replayed into automations when Home Assistant starts.
+        self._events_since: str | None = dt_util.utcnow().isoformat()
+        self._seen_event_ids: set[str] = set()
+        self.new_events: list[DoorEvent] = []
 
     async def _async_update_data(self) -> dict[str, Door]:
         try:
-            return await self.api.doors()
+            doors = await self.api.doors()
+            events, self._events_since = await self.api.events_since(self._events_since)
         except WeAccessAuthError as err:
             raise ConfigEntryAuthFailed(str(err)) from err
         except WeAccessError as err:
             raise UpdateFailed(str(err)) from err
+        fresh = [e for e in events if e.event_id not in self._seen_event_ids]
+        self._seen_event_ids.update(e.event_id for e in fresh)
+        if len(self._seen_event_ids) > 2000:
+            self._seen_event_ids = {e.event_id for e in fresh}
+        self.new_events = fresh
+        for e in fresh:
+            self.hass.bus.async_fire(
+                EVENT_BUS_TYPE,
+                {
+                    "door_id": e.door_id,
+                    "door_name": doors[e.door_id].name if e.door_id in doors else e.door_id,
+                    "action": e.action,
+                    "method": e.method,
+                    "success": e.success,
+                    "user_name": e.user_name,
+                    "at": e.at,
+                },
+            )
+        return doors
 
 
 type WeAccessConfigEntry = ConfigEntry[WeAccessCoordinator]
+
+
+def _to_utc_iso(value: datetime) -> str:
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=dt_util.get_default_time_zone())
+    return dt_util.as_utc(value).isoformat()
+
+
+def _resolve_doors(hass: HomeAssistant, entity_ids: list[str]) -> tuple[WeAccessConfigEntry, list[str]]:
+    """Map WeAccess lock entities to (config entry, door ids). One site per call."""
+    registry = er.async_get(hass)
+    entry: WeAccessConfigEntry | None = None
+    door_ids: list[str] = []
+    for entity_id in entity_ids:
+        reg = registry.async_get(entity_id)
+        if reg is None or reg.platform != DOMAIN or not reg.unique_id.endswith("_lock"):
+            raise ServiceValidationError(f"{entity_id} is not a WeAccess lock")
+        this_entry = hass.config_entries.async_get_entry(reg.config_entry_id or "")
+        if this_entry is None or this_entry.state is not ConfigEntryState.LOADED:
+            raise ServiceValidationError(f"{entity_id} is not loaded")
+        if entry is not None and entry.entry_id != this_entry.entry_id:
+            raise ServiceValidationError("All locks must belong to the same WeAccess site")
+        entry = this_entry
+        door_ids.append(reg.unique_id.removesuffix("_lock"))
+    if entry is None:
+        raise ServiceValidationError("Choose at least one WeAccess lock")
+    return entry, door_ids
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    async def create_guest(call: ServiceCall) -> ServiceResponse:
+        entry, door_ids = _resolve_doors(hass, call.data[ATTR_ENTITY_ID])
+        valid_from: datetime = call.data["valid_from"]
+        valid_to: datetime = call.data["valid_to"]
+        if valid_to <= valid_from:
+            raise ServiceValidationError("The end must be after the start")
+        try:
+            res = await entry.runtime_data.api.create_guest_access(
+                call.data["name"],
+                door_ids,
+                _to_utc_iso(valid_from),
+                _to_utc_iso(valid_to),
+                call.data.get("code"),
+            )
+        except WeAccessError as err:
+            raise HomeAssistantError(f"WeAccess guest access failed: {err}") from err
+        return {
+            "guest_id": res.get("visitId"),
+            "code": res.get("code"),
+            "valid_from": res.get("validFrom"),
+            "valid_to": res.get("validTo"),
+        }
+
+    async def delete_guest(call: ServiceCall) -> None:
+        entry, _ = _resolve_doors(hass, call.data[ATTR_ENTITY_ID])
+        try:
+            await entry.runtime_data.api.delete_guest_access(call.data["guest_id"])
+        except WeAccessError as err:
+            raise HomeAssistantError(f"WeAccess delete guest access failed: {err}") from err
+
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_CREATE_GUEST,
+        create_guest,
+        schema=vol.Schema(
+            {
+                vol.Required(ATTR_ENTITY_ID): cv.entity_ids,
+                vol.Required("name"): vol.All(cv.string, vol.Length(min=1, max=255)),
+                vol.Required("valid_from"): cv.datetime,
+                vol.Required("valid_to"): cv.datetime,
+                vol.Optional("code"): vol.All(cv.string, vol.Match(r"^[1-9][0-9]{3,8}$")),
+            }
+        ),
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_DELETE_GUEST,
+        delete_guest,
+        schema=vol.Schema(
+            {
+                vol.Required(ATTR_ENTITY_ID): cv.entity_ids,
+                vol.Required("guest_id"): cv.string,
+            }
+        ),
+    )
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: WeAccessConfigEntry) -> bool:

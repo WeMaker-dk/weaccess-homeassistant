@@ -9,6 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from urllib.parse import quote
+
 import aiohttp
 
 
@@ -20,12 +22,35 @@ class WeAccessAuthError(WeAccessError):
     """Credentials rejected."""
 
 
+class WeAccessNotFoundError(WeAccessError):
+    """Endpoint or object not found (e.g. an API feature not deployed yet)."""
+
+
 @dataclass
 class Door:
     door_id: str
     name: str
     zones: list[str] = field(default_factory=list)
     auto_lock_seconds: int | None = None
+    passage_enabled: bool | None = None
+    passage_windows: int = 0
+    status_supported: bool = False
+    battery_percent: int | None = None
+    gateway_online: bool | None = None
+    lock_state: str = "unknown"
+    door_open: bool | None = None
+    status_updated_at: str | None = None
+
+
+@dataclass
+class DoorEvent:
+    event_id: str
+    door_id: str
+    at: str
+    action: str
+    method: str
+    success: bool
+    user_name: str | None
 
 
 class WeAccessApi:
@@ -55,6 +80,8 @@ class WeAccessApi:
             ) as resp:
                 if resp.status in (401, 403):
                     raise WeAccessAuthError(f"HTTP {resp.status}")
+                if resp.status == 404:
+                    raise WeAccessNotFoundError("HTTP 404")
                 try:
                     data = await resp.json(content_type=None)
                 except ValueError:
@@ -83,15 +110,96 @@ class WeAccessApi:
                 name=str(d.get("name") or d["doorId"]),
                 zones=[str(z.get("zoneName", "")) for z in d.get("zones", [])],
             )
-            try:
-                al = await self._request("GET", f"/door/{door.door_id}/auto-lock")
-                door.auto_lock_seconds = al.get("autoLockSeconds")
-            except WeAccessAuthError:
-                raise
-            except WeAccessError:
-                door.auto_lock_seconds = None
+            await self._fill_auto_lock(door)
+            await self._fill_passage(door)
+            await self._fill_status(door)
             out[door.door_id] = door
         return out
+
+    async def _optional(self, path: str) -> dict[str, Any] | None:
+        """GET a per-door detail; None if it fails. Auth errors still raise."""
+        try:
+            return await self._request("GET", path)
+        except WeAccessAuthError:
+            raise
+        except WeAccessError:
+            return None
+
+    async def _fill_auto_lock(self, door: Door) -> None:
+        al = await self._optional(f"/door/{door.door_id}/auto-lock")
+        if al is not None:
+            door.auto_lock_seconds = al.get("autoLockSeconds")
+
+    async def _fill_passage(self, door: Door) -> None:
+        pm = await self._optional(f"/door/{door.door_id}/passage-mode")
+        if pm is None:
+            return
+        mode = pm.get("mode") if isinstance(pm.get("mode"), dict) else {}
+        door.passage_enabled = bool(mode.get("isEnabled")) if "isEnabled" in mode else None
+        windows = pm.get("windows")
+        door.passage_windows = len(windows) if isinstance(windows, list) else 0
+
+    async def _fill_status(self, door: Door) -> None:
+        st = await self._optional(f"/door/{door.door_id}/status")
+        if st is None:
+            return
+        door.status_supported = True
+        battery = st.get("batteryPercent")
+        door.battery_percent = battery if isinstance(battery, int) else None
+        gw = st.get("gatewayOnline")
+        door.gateway_online = gw if isinstance(gw, bool) else None
+        state = st.get("lockState")
+        door.lock_state = state if state in ("locked", "unlocked") else "unknown"
+        open_ = st.get("doorOpen")
+        door.door_open = open_ if isinstance(open_, bool) else None
+        door.status_updated_at = st.get("updatedAt")
+
+    async def events_since(self, since: str | None) -> tuple[list[DoorEvent], str | None]:
+        """New door events after since (oldest first). Empty if not supported yet."""
+        path = "/events?limit=100"
+        if since:
+            path += f"&since={quote(since)}"
+        try:
+            data = await self._request("GET", path)
+        except WeAccessAuthError:
+            raise
+        except WeAccessNotFoundError:
+            return [], since
+        out: list[DoorEvent] = []
+        for e in data.get("events") or []:
+            if not isinstance(e, dict) or not e.get("eventId") or not e.get("doorId"):
+                continue
+            out.append(
+                DoorEvent(
+                    event_id=str(e["eventId"]),
+                    door_id=str(e["doorId"]),
+                    at=str(e.get("at") or ""),
+                    action=str(e.get("action") or "other"),
+                    method=str(e.get("method") or "other"),
+                    success=bool(e.get("success", True)),
+                    user_name=e.get("userName") if isinstance(e.get("userName"), str) else None,
+                )
+            )
+        return out, data.get("latestAt") or since
+
+    async def set_passage(self, door_id: str, enabled: bool) -> None:
+        await self._request("PATCH", f"/door/{door_id}/passage-mode", json={"isEnabled": enabled})
+
+    async def create_guest_access(
+        self, name: str, door_ids: list[str], valid_from: str, valid_to: str, code: str | None
+    ) -> dict[str, Any]:
+        body: dict[str, Any] = {
+            "name": name,
+            "validFrom": valid_from,
+            "validTo": valid_to,
+            "unlocks": [{"id": d, "type": "Door"} for d in door_ids],
+        }
+        if code:
+            body["code"] = code
+        return await self._request("POST", "/visit", json=body)
+
+    async def delete_guest_access(self, visit_id: str) -> None:
+        await self._request("DELETE", f"/visit/{quote(visit_id, safe="")}")
 
     async def command(self, door_id: str, action: str) -> None:
         """Queue lock/unlock. Raises if nothing was queued (never retried here)."""
