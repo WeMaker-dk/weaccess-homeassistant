@@ -90,6 +90,59 @@
           "description": "Det guest_id du fik, da adgangen blev oprettet."
         }
       }
+    },
+    "add_passage_time": {
+      "name": "Tilføj passage-tid",
+      "description": "Holder døren ulåst i et tidsrum, på valgte ugedage eller én dato. Gemmes i låsen, så det virker uden Home Assistant.",
+      "fields": {
+        "entity_id": {
+          "name": "Låse",
+          "description": "WeAccess-låse (samme site)."
+        },
+        "weekdays": {
+          "name": "Ugedage",
+          "description": "Gentages hver uge på disse dage. Lad stå tom, hvis du vælger en dato."
+        },
+        "date": {
+          "name": "Dato",
+          "description": "Én enkelt dag i stedet for ugedage."
+        },
+        "start_time": {
+          "name": "Fra",
+          "description": "Døren låser op på dette tidspunkt."
+        },
+        "end_time": {
+          "name": "Til",
+          "description": "Døren låser igen på dette tidspunkt."
+        }
+      }
+    },
+    "remove_passage_time": {
+      "name": "Fjern passage-tid",
+      "description": "Fjerner én passage-tid. Id står på låsens passage-skema-kontakt (#id).",
+      "fields": {
+        "entity_id": {
+          "name": "Lås",
+          "description": "WeAccess-låsen tiden hører til."
+        },
+        "time_id": {
+          "name": "Tid-id",
+          "description": "Tallet efter # i passage-skemaets liste."
+        }
+      }
+    }
+  },
+  "selector": {
+    "weekdays": {
+      "options": {
+        "mon": "Mandag",
+        "tue": "Tirsdag",
+        "wed": "Onsdag",
+        "thu": "Torsdag",
+        "fri": "Fredag",
+        "sat": "Lørdag",
+        "sun": "Søndag"
+      }
     }
   }
 }

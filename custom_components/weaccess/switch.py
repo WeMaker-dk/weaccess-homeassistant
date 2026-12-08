@@ -14,6 +14,28 @@ from . import WeAccessConfigEntry
 from .api import WeAccessError
 from .entity import WeAccessDoorEntity
 
+WEEKDAYS = {1: "mon", 2: "tue", 3: "wed", 4: "thu", 5: "fri", 6: "sat", 7: "sun"}
+
+
+def describe_window(w: dict[str, Any]) -> str:
+    """One readable line per window, with its id for remove_passage_time."""
+    kind = w.get("patternType")
+    if kind == "WEEKLY":
+        when = WEEKDAYS.get(w.get("weekday"), "?")
+        if w.get("runEveryWeeks") == 2:
+            when += " (every 2nd week)"
+    elif kind in ("ONE_DAY", "YEARLY_DATE"):
+        when = str(w.get("startDate"))
+    elif kind in ("DATE_RANGE", "YEARLY_RANGE"):
+        when = f"{w.get('startDate')}..{w.get('endDate')}"
+    else:
+        when = str(kind)
+    if w.get("action") == "EXCLUDE":
+        span = "closed"
+    else:
+        span = f"{w.get('startTime')}-{w.get('endTime')}"
+    return f"#{w.get('id')} {when} {span}"
+
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: WeAccessConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
@@ -55,7 +77,10 @@ class WeAccessPassageSchedule(WeAccessDoorEntity, SwitchEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        return {"time_windows": self.door.passage_windows if self.door else 0}
+        door = self.door
+        if door is None:
+            return {}
+        return {"time_windows": [describe_window(w) for w in door.passage_window_list]}
 
     async def _set(self, enabled: bool) -> None:
         try:

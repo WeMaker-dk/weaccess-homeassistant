@@ -90,6 +90,59 @@
           "description": "The guest_id returned when the access was created."
         }
       }
+    },
+    "add_passage_time": {
+      "name": "Add passage time",
+      "description": "Keeps the door unlocked in a time window, on chosen weekdays or one date. Stored in the lock, so it works without Home Assistant.",
+      "fields": {
+        "entity_id": {
+          "name": "Locks",
+          "description": "WeAccess locks (same site)."
+        },
+        "weekdays": {
+          "name": "Weekdays",
+          "description": "Repeat every week on these days. Leave empty when choosing a date."
+        },
+        "date": {
+          "name": "Date",
+          "description": "One single day instead of weekdays."
+        },
+        "start_time": {
+          "name": "From",
+          "description": "Door unlocks at this time."
+        },
+        "end_time": {
+          "name": "To",
+          "description": "Door locks again at this time."
+        }
+      }
+    },
+    "remove_passage_time": {
+      "name": "Remove passage time",
+      "description": "Removes one passage time. The id is shown on the lock passage schedule switch (#id).",
+      "fields": {
+        "entity_id": {
+          "name": "Lock",
+          "description": "The WeAccess lock the time belongs to."
+        },
+        "time_id": {
+          "name": "Time id",
+          "description": "The number after # in the passage schedule list."
+        }
+      }
+    }
+  },
+  "selector": {
+    "weekdays": {
+      "options": {
+        "mon": "Monday",
+        "tue": "Tuesday",
+        "wed": "Wednesday",
+        "thu": "Thursday",
+        "fri": "Friday",
+        "sat": "Saturday",
+        "sun": "Sunday"
+      }
     }
   }
 }

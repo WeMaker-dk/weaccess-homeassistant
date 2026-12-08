@@ -41,6 +41,9 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 SERVICE_CREATE_GUEST = "create_guest_access"
 SERVICE_DELETE_GUEST = "delete_guest_access"
+SERVICE_ADD_PASSAGE = "add_passage_time"
+SERVICE_REMOVE_PASSAGE = "remove_passage_time"
+WEEKDAY_NUMBERS = {"mon": 1, "tue": 2, "wed": 3, "thu": 4, "fri": 5, "sat": 6, "sun": 7}
 EVENT_BUS_TYPE = f"{DOMAIN}_event"
 EVENT_OVERLAP = timedelta(hours=1)
 
@@ -187,6 +190,74 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         except WeAccessError as err:
             raise HomeAssistantError(f"WeAccess delete guest access failed: {err}") from err
 
+    async def add_passage(call: ServiceCall) -> ServiceResponse:
+        entry, door_ids = _resolve_doors(hass, call.data[ATTR_ENTITY_ID])
+        start: str = call.data["start_time"].strftime("%H:%M")
+        end: str = call.data["end_time"].strftime("%H:%M")
+        if end <= start:
+            raise ServiceValidationError("The end time must be after the start time")
+        day = call.data.get("date")
+        weekdays: list[str] = call.data.get("weekdays") or []
+        if (day is None) == (not weekdays):
+            raise ServiceValidationError("Choose either weekdays or one date")
+        if day is not None:
+            windows = [{"action": "INCLUDE", "patternType": "ONE_DAY", "startDate": day.isoformat(),
+                        "startTime": start, "endTime": end}]
+        else:
+            windows = [{"action": "INCLUDE", "patternType": "WEEKLY", "weekday": WEEKDAY_NUMBERS[d],
+                        "runEveryWeeks": 1, "startTime": start, "endTime": end} for d in weekdays]
+        api = entry.runtime_data.api
+        created: list[int] = []
+        try:
+            for door_id in door_ids:
+                for w in windows:
+                    res = await api.add_passage_window(door_id, w)
+                    win = res.get("window") if isinstance(res.get("window"), dict) else res
+                    if isinstance(win.get("id"), int):
+                        created.append(win["id"])
+        except WeAccessError as err:
+            raise HomeAssistantError(f"WeAccess passage time failed after {len(created)} created: {err}") from err
+        finally:
+            await entry.runtime_data.async_request_refresh()
+        return {"created_ids": created}
+
+    async def remove_passage(call: ServiceCall) -> None:
+        entry, door_ids = _resolve_doors(hass, call.data[ATTR_ENTITY_ID])
+        if len(door_ids) != 1:
+            raise ServiceValidationError("Choose exactly one lock")
+        try:
+            await entry.runtime_data.api.delete_passage_window(door_ids[0], call.data["time_id"])
+        except WeAccessError as err:
+            raise HomeAssistantError(f"WeAccess remove passage time failed: {err}") from err
+        finally:
+            await entry.runtime_data.async_request_refresh()
+
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_ADD_PASSAGE,
+        add_passage,
+        schema=vol.Schema(
+            {
+                vol.Required(ATTR_ENTITY_ID): cv.entity_ids,
+                vol.Optional("weekdays"): vol.All(cv.ensure_list, [vol.In(list(WEEKDAY_NUMBERS))]),
+                vol.Optional("date"): cv.date,
+                vol.Required("start_time"): cv.time,
+                vol.Required("end_time"): cv.time,
+            }
+        ),
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_REMOVE_PASSAGE,
+        remove_passage,
+        schema=vol.Schema(
+            {
+                vol.Required(ATTR_ENTITY_ID): cv.entity_ids,
+                vol.Required("time_id"): vol.Coerce(int),
+            }
+        ),
+    )
     hass.services.async_register(
         DOMAIN,
         SERVICE_CREATE_GUEST,

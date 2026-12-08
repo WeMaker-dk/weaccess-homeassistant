@@ -34,6 +34,7 @@ class Door:
     auto_lock_seconds: int | None = None
     passage_enabled: bool | None = None
     passage_windows: int = 0
+    passage_window_list: list[dict[str, Any]] = field(default_factory=list)
     status_supported: bool = False
     battery_percent: int | None = None
     gateway_online: bool | None = None
@@ -141,7 +142,8 @@ class WeAccessApi:
         mode = pm.get("mode") if isinstance(pm.get("mode"), dict) else {}
         door.passage_enabled = bool(mode.get("isEnabled")) if "isEnabled" in mode else None
         windows = pm.get("windows")
-        door.passage_windows = len(windows) if isinstance(windows, list) else 0
+        door.passage_window_list = [w for w in windows if isinstance(w, dict)] if isinstance(windows, list) else []
+        door.passage_windows = len(door.passage_window_list)
 
     async def _fill_status(self, door: Door) -> None:
         st = await self._optional(f"/door/{door.door_id}/status")
@@ -203,6 +205,12 @@ class WeAccessApi:
             str(last_id) if last_id else None,
             bool(data.get("hasMore")),
         )
+
+    async def add_passage_window(self, door_id: str, window: dict[str, Any]) -> dict[str, Any]:
+        return await self._request("POST", f"/door/{door_id}/passage-mode/windows", json=window)
+
+    async def delete_passage_window(self, door_id: str, window_id: int) -> None:
+        await self._request("DELETE", f"/door/{door_id}/passage-mode/windows/{int(window_id)}")
 
     async def set_passage(self, door_id: str, enabled: bool) -> None:
         await self._request("PATCH", f"/door/{door_id}/passage-mode", json={"isEnabled": enabled})

@@ -38,3 +38,46 @@ delete_guest_access:
       required: true
       selector:
         text:
+add_passage_time:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          integration: weaccess
+          domain: lock
+          multiple: true
+    weekdays:
+      required: false
+      selector:
+        select:
+          multiple: true
+          translation_key: weekdays
+          options: [mon, tue, wed, thu, fri, sat, sun]
+    date:
+      required: false
+      selector:
+        date:
+    start_time:
+      required: true
+      selector:
+        time:
+    end_time:
+      required: true
+      selector:
+        time:
+remove_passage_time:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          integration: weaccess
+          domain: lock
+    time_id:
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 999999999
+          mode: box
