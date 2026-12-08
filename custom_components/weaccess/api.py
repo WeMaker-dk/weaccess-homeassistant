@@ -89,6 +89,10 @@ class WeAccessApi:
                 if resp.status >= 400:
                     msg = data.get("error") if isinstance(data, dict) else None
                     raise WeAccessError(msg or f"HTTP {resp.status}")
+                if data is None:
+                    # 2xx without a body: the call went through; do not report
+                    # a failure the user might "fix" by sending it again.
+                    return {}
                 if not isinstance(data, dict):
                     raise WeAccessError("Unexpected response from WeAccess")
                 return data
@@ -156,7 +160,8 @@ class WeAccessApi:
 
     async def events_since(self, since: str | None) -> tuple[list[DoorEvent], str | None]:
         """New door events after since (oldest first). Empty if not supported yet."""
-        path = "/events?limit=100"
+        limit = 100
+        path = f"/events?limit={limit}"
         if since:
             path += f"&since={quote(since)}"
         try:
@@ -180,6 +185,11 @@ class WeAccessApi:
                     user_name=e.get("userName") if isinstance(e.get("userName"), str) else None,
                 )
             )
+        if len(out) >= limit and out[-1].at:
+            # Full page: continue from the last event we actually got. since
+            # is inclusive, so events sharing that timestamp come again and
+            # are dropped by event id in the coordinator.
+            return out, out[-1].at
         return out, data.get("latestAt") or since
 
     async def set_passage(self, door_id: str, enabled: bool) -> None:

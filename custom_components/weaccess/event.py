@@ -36,4 +36,6 @@ class WeAccessDoorActivity(WeAccessDoorEntity, EventEntity):
                 e.action if e.action in EVENT_TYPES else "other",
                 {"method": e.method, "success": e.success, "user_name": e.user_name, "at": e.at},
             )
+            # One state write per event, so automations see every event.
+            self.async_write_ha_state()
         super()._handle_coordinator_update()

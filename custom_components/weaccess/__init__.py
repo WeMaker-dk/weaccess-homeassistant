@@ -92,10 +92,10 @@ class WeAccessCoordinator(DataUpdateCoordinator[dict[str, Door]]):
 type WeAccessConfigEntry = ConfigEntry[WeAccessCoordinator]
 
 
-def _to_utc_iso(value: datetime) -> str:
+def _to_utc(value: datetime) -> datetime:
     if value.tzinfo is None:
         value = value.replace(tzinfo=dt_util.get_default_time_zone())
-    return dt_util.as_utc(value).isoformat()
+    return dt_util.as_utc(value)
 
 
 def _resolve_doors(hass: HomeAssistant, entity_ids: list[str]) -> tuple[WeAccessConfigEntry, list[str]]:
@@ -122,16 +122,16 @@ def _resolve_doors(hass: HomeAssistant, entity_ids: list[str]) -> tuple[WeAccess
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def create_guest(call: ServiceCall) -> ServiceResponse:
         entry, door_ids = _resolve_doors(hass, call.data[ATTR_ENTITY_ID])
-        valid_from: datetime = call.data["valid_from"]
-        valid_to: datetime = call.data["valid_to"]
+        valid_from = _to_utc(call.data["valid_from"])
+        valid_to = _to_utc(call.data["valid_to"])
         if valid_to <= valid_from:
             raise ServiceValidationError("The end must be after the start")
         try:
             res = await entry.runtime_data.api.create_guest_access(
                 call.data["name"],
                 door_ids,
-                _to_utc_iso(valid_from),
-                _to_utc_iso(valid_to),
+                valid_from.isoformat(),
+                valid_to.isoformat(),
                 call.data.get("code"),
             )
         except WeAccessError as err:
