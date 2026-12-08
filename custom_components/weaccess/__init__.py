@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 import logging
+from typing import Any
 
 import voluptuous as vol
 
@@ -192,6 +193,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
     async def add_passage(call: ServiceCall) -> ServiceResponse:
         entry, door_ids = _resolve_doors(hass, call.data[ATTR_ENTITY_ID])
+        if call.data["start_time"].second or call.data["end_time"].second:
+            raise ServiceValidationError("Use whole minutes (HH:MM) for passage times")
         start: str = call.data["start_time"].strftime("%H:%M")
         end: str = call.data["end_time"].strftime("%H:%M")
         if end <= start:
@@ -207,24 +210,39 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             windows = [{"action": "INCLUDE", "patternType": "WEEKLY", "weekday": WEEKDAY_NUMBERS[d],
                         "runEveryWeeks": 1, "startTime": start, "endTime": end} for d in weekdays]
         api = entry.runtime_data.api
-        created: list[int] = []
+        created: list[dict[str, Any]] = []
         try:
             for door_id in door_ids:
                 for w in windows:
                     res = await api.add_passage_window(door_id, w)
                     win = res.get("window") if isinstance(res.get("window"), dict) else res
-                    if isinstance(win.get("id"), int):
-                        created.append(win["id"])
+                    created.append({"lock": door_id, "time_id": win.get("id")})
         except WeAccessError as err:
-            raise HomeAssistantError(f"WeAccess passage time failed after {len(created)} created: {err}") from err
+            # Earlier times are already active on their locks. Say exactly
+            # which, so they can be removed or kept instead of re-created.
+            done = ", ".join(f"#{c['time_id']} on {c['lock']}" for c in created) or "none"
+            raise HomeAssistantError(
+                f"WeAccess passage time failed: {err}. Already created and active: {done}"
+            ) from err
         finally:
             await entry.runtime_data.async_request_refresh()
-        return {"created_ids": created}
+        return {"created": created}
 
     async def remove_passage(call: ServiceCall) -> None:
         entry, door_ids = _resolve_doors(hass, call.data[ATTR_ENTITY_ID])
         if len(door_ids) != 1:
             raise ServiceValidationError("Choose exactly one lock")
+        door = (entry.runtime_data.data or {}).get(door_ids[0])
+        window = next(
+            (w for w in (door.passage_window_list if door else []) if w.get("id") == call.data["time_id"]),
+            None,
+        )
+        if window is None:
+            raise ServiceValidationError(f"No passage time #{call.data['time_id']} on this lock")
+        if window.get("action") == "EXCLUDE":
+            # Removing a closed day can open the door on that day; keep that
+            # decision on weaccess.net where the whole schedule is visible.
+            raise ServiceValidationError("Closed days are managed on weaccess.net")
         try:
             await entry.runtime_data.api.delete_passage_window(door_ids[0], call.data["time_id"])
         except WeAccessError as err:

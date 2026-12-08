@@ -80,7 +80,10 @@ class WeAccessPassageSchedule(WeAccessDoorEntity, SwitchEntity):
         door = self.door
         if door is None:
             return {}
-        return {"time_windows": [describe_window(w) for w in door.passage_window_list]}
+        return {
+            "time_windows": door.passage_windows,
+            "times": [describe_window(w) for w in door.passage_window_list],
+        }
 
     async def _set(self, enabled: bool) -> None:
         try:
