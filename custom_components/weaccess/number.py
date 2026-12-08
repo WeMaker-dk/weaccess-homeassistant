@@ -5,12 +5,12 @@ from __future__ import annotations
 from homeassistant.components.number import NumberEntity, NumberMode
 from homeassistant.const import EntityCategory, UnitOfTime
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import WeAccessConfigEntry
 from .api import WeAccessError
 from .entity import WeAccessDoorEntity
+from .errors import api_error
 
 
 async def async_setup_entry(
@@ -42,5 +42,5 @@ class WeAccessAutoLock(WeAccessDoorEntity, NumberEntity):
         try:
             await self.coordinator.api.set_auto_lock(self._door_id, int(value))
         except WeAccessError as err:
-            raise HomeAssistantError(f"WeAccess auto-lock failed: {err}") from err
+            raise api_error("auto_lock", err) from err
         await self.coordinator.async_request_refresh()

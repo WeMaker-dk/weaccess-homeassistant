@@ -9,6 +9,14 @@
           "api_key": "API key",
           "base_url": "API URL"
         }
+      },
+      "reauth_confirm": {
+        "title": "Sign in to WeAccess again",
+        "description": "WeAccess no longer accepts the saved keys for {site}. Enter new keys.",
+        "data": {
+          "partner_key": "Partner key",
+          "api_key": "API key"
+        }
       }
     },
     "error": {
@@ -16,7 +24,8 @@
       "cannot_connect": "Could not reach WeAccess"
     },
     "abort": {
-      "already_configured": "This site is already added"
+      "already_configured": "This site is already added",
+      "reauth_successful": "Signed in again"
     }
   },
   "entity": {
@@ -178,6 +187,89 @@
     "error": {
       "invalid_code": "The code must be 4-8 digits",
       "code_required": "Enter a code to turn this on"
+    }
+  },
+  "exceptions": {
+    "unlock_busy": {
+      "message": "It is not known whether unlocking went through: WeAccess, the gateway or the lock did not answer in time. Check the lock before trying again."
+    },
+    "unlock_failed": {
+      "message": "Unlocking was refused by WeAccess: {error}"
+    },
+    "lock_busy": {
+      "message": "It is not known whether locking went through: WeAccess, the gateway or the lock did not answer in time. Check the lock before trying again."
+    },
+    "lock_failed": {
+      "message": "Locking was refused by WeAccess: {error}"
+    },
+    "auto_lock_busy": {
+      "message": "It is not known whether changing auto-lock went through: WeAccess, the gateway or the lock did not answer in time. Check the lock before trying again."
+    },
+    "auto_lock_failed": {
+      "message": "Changing auto-lock was refused by WeAccess: {error}"
+    },
+    "passage_schedule_busy": {
+      "message": "It is not known whether changing the passage schedule went through: WeAccess, the gateway or the lock did not answer in time. Check the lock before trying again."
+    },
+    "passage_schedule_failed": {
+      "message": "Changing the passage schedule was refused by WeAccess: {error}"
+    },
+    "guest_create_busy": {
+      "message": "It is not known whether creating the guest access went through: WeAccess, the gateway or the lock did not answer in time. Check the lock before trying again."
+    },
+    "guest_create_failed": {
+      "message": "Creating the guest access was refused by WeAccess: {error}"
+    },
+    "guest_delete_busy": {
+      "message": "It is not known whether deleting the guest access went through: WeAccess, the gateway or the lock did not answer in time. Check the lock before trying again."
+    },
+    "guest_delete_failed": {
+      "message": "Deleting the guest access was refused by WeAccess: {error}"
+    },
+    "passage_add_busy": {
+      "message": "It is not known whether adding the passage time went through: WeAccess, the gateway or the lock did not answer in time. Check the lock before trying again. Already created and active: {created}."
+    },
+    "passage_add_failed": {
+      "message": "Adding the passage time was refused by WeAccess: {error} Already created and active: {created}."
+    },
+    "passage_remove_busy": {
+      "message": "It is not known whether removing the passage time went through: WeAccess, the gateway or the lock did not answer in time. Check the lock before trying again."
+    },
+    "passage_remove_failed": {
+      "message": "Removing the passage time was refused by WeAccess: {error}"
+    },
+    "not_weaccess_lock": {
+      "message": "{entity_id} is not a WeAccess lock."
+    },
+    "not_loaded": {
+      "message": "{entity_id} is not ready yet. Try again in a moment."
+    },
+    "same_site": {
+      "message": "All locks must belong to the same WeAccess site."
+    },
+    "choose_lock": {
+      "message": "Choose at least one WeAccess lock."
+    },
+    "end_after_start": {
+      "message": "The end must be after the start."
+    },
+    "whole_minutes": {
+      "message": "Use whole minutes (HH:MM) for passage times."
+    },
+    "weekdays_or_date": {
+      "message": "Choose either weekdays or one date."
+    },
+    "one_lock": {
+      "message": "Choose exactly one lock."
+    },
+    "no_passage_time": {
+      "message": "There is no passage time #{time_id} on this lock."
+    },
+    "closed_days_web": {
+      "message": "Closed days are managed on weaccess.net."
+    },
+    "wrong_code": {
+      "message": "Wrong or missing code. The door was not unlocked."
     }
   }
 }

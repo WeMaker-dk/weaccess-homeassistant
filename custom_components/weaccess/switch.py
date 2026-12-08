@@ -8,7 +8,6 @@ from typing import Any
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import WeAccessConfigEntry
@@ -17,6 +16,7 @@ from homeassistant.util import dt as dt_util
 
 from .calendar import passage_events
 from .entity import WeAccessDoorEntity
+from .errors import api_error
 
 PASSAGE_MARGIN = timedelta(minutes=5)
 WEEKDAYS = {1: "mon", 2: "tue", 3: "wed", 4: "thu", 5: "fri", 6: "sat", 7: "sun"}
@@ -114,7 +114,7 @@ class WeAccessPassageSchedule(WeAccessDoorEntity, SwitchEntity):
         try:
             await self.coordinator.api.set_passage(self._door_id, enabled)
         except WeAccessError as err:
-            raise HomeAssistantError(f"WeAccess passage schedule failed: {err}") from err
+            raise api_error("passage_schedule", err) from err
         await self.coordinator.async_request_refresh()
 
     async def async_turn_on(self, **kwargs: Any) -> None:

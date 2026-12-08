@@ -15,7 +15,12 @@ import aiohttp
 
 
 class WeAccessError(Exception):
-    """Generic API error."""
+    """Generic API error. transient: WeAccess, the gateway or the lock did not
+    answer in time (worth trying again later), as opposed to a refusal."""
+
+    def __init__(self, message: str, transient: bool = False) -> None:
+        super().__init__(message)
+        self.transient = transient
 
 
 class WeAccessAuthError(WeAccessError):
@@ -114,7 +119,7 @@ class WeAccessApi:
                     data = None
                 if resp.status >= 400:
                     msg = data.get("error") if isinstance(data, dict) else None
-                    raise WeAccessError(msg or f"HTTP {resp.status}")
+                    raise WeAccessError(msg or f"HTTP {resp.status}", transient=resp.status in (429, 502, 503, 504))
                 if data is None:
                     # 2xx without a body: the call went through; do not report
                     # a failure the user might "fix" by sending it again.
@@ -123,7 +128,7 @@ class WeAccessApi:
                     raise WeAccessError("Unexpected response from WeAccess")
                 return data
         except (aiohttp.ClientError, TimeoutError) as err:
-            raise WeAccessError(str(err) or "Request timed out") from err
+            raise WeAccessError(str(err) or "Request timed out", transient=True) from err
 
     @property
     def site_id(self) -> str:

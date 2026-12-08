@@ -9,6 +9,14 @@
           "api_key": "API key",
           "base_url": "API URL"
         }
+      },
+      "reauth_confirm": {
+        "title": "Log ind på WeAccess igen",
+        "description": "WeAccess godtager ikke længere de gemte nøgler til {site}. Indtast nye nøgler.",
+        "data": {
+          "partner_key": "Partner key",
+          "api_key": "API key"
+        }
       }
     },
     "error": {
@@ -16,7 +24,8 @@
       "cannot_connect": "Kunne ikke nå WeAccess"
     },
     "abort": {
-      "already_configured": "Dette site er allerede tilføjet"
+      "already_configured": "Dette site er allerede tilføjet",
+      "reauth_successful": "Logget ind igen"
     }
   },
   "entity": {
@@ -178,6 +187,89 @@
     "error": {
       "invalid_code": "Koden skal være 4-8 cifre",
       "code_required": "Indtast en kode for at slå det til"
+    }
+  },
+  "exceptions": {
+    "unlock_busy": {
+      "message": "Det vides ikke, om oplåsning gik igennem: WeAccess, gatewayen eller låsen svarede ikke i tide. Tjek låsen, før du prøver igen."
+    },
+    "unlock_failed": {
+      "message": "Oplåsning blev afvist af WeAccess: {error}"
+    },
+    "lock_busy": {
+      "message": "Det vides ikke, om låsning gik igennem: WeAccess, gatewayen eller låsen svarede ikke i tide. Tjek låsen, før du prøver igen."
+    },
+    "lock_failed": {
+      "message": "Låsning blev afvist af WeAccess: {error}"
+    },
+    "auto_lock_busy": {
+      "message": "Det vides ikke, om ændring af auto-lås gik igennem: WeAccess, gatewayen eller låsen svarede ikke i tide. Tjek låsen, før du prøver igen."
+    },
+    "auto_lock_failed": {
+      "message": "Ændring af auto-lås blev afvist af WeAccess: {error}"
+    },
+    "passage_schedule_busy": {
+      "message": "Det vides ikke, om ændring af passage-skemaet gik igennem: WeAccess, gatewayen eller låsen svarede ikke i tide. Tjek låsen, før du prøver igen."
+    },
+    "passage_schedule_failed": {
+      "message": "Ændring af passage-skemaet blev afvist af WeAccess: {error}"
+    },
+    "guest_create_busy": {
+      "message": "Det vides ikke, om oprettelse af gæsteadgangen gik igennem: WeAccess, gatewayen eller låsen svarede ikke i tide. Tjek låsen, før du prøver igen."
+    },
+    "guest_create_failed": {
+      "message": "Oprettelse af gæsteadgangen blev afvist af WeAccess: {error}"
+    },
+    "guest_delete_busy": {
+      "message": "Det vides ikke, om sletning af gæsteadgangen gik igennem: WeAccess, gatewayen eller låsen svarede ikke i tide. Tjek låsen, før du prøver igen."
+    },
+    "guest_delete_failed": {
+      "message": "Sletning af gæsteadgangen blev afvist af WeAccess: {error}"
+    },
+    "passage_add_busy": {
+      "message": "Det vides ikke, om tilføjelse af passage-tiden gik igennem: WeAccess, gatewayen eller låsen svarede ikke i tide. Tjek låsen, før du prøver igen. Allerede oprettet og aktiv: {created}."
+    },
+    "passage_add_failed": {
+      "message": "Tilføjelse af passage-tiden blev afvist af WeAccess: {error} Allerede oprettet og aktiv: {created}."
+    },
+    "passage_remove_busy": {
+      "message": "Det vides ikke, om fjernelse af passage-tiden gik igennem: WeAccess, gatewayen eller låsen svarede ikke i tide. Tjek låsen, før du prøver igen."
+    },
+    "passage_remove_failed": {
+      "message": "Fjernelse af passage-tiden blev afvist af WeAccess: {error}"
+    },
+    "not_weaccess_lock": {
+      "message": "{entity_id} er ikke en WeAccess-lås."
+    },
+    "not_loaded": {
+      "message": "{entity_id} er ikke klar endnu. Prøv igen om lidt."
+    },
+    "same_site": {
+      "message": "Alle låse skal høre til samme WeAccess-site."
+    },
+    "choose_lock": {
+      "message": "Vælg mindst én WeAccess-lås."
+    },
+    "end_after_start": {
+      "message": "Slut skal være efter start."
+    },
+    "whole_minutes": {
+      "message": "Brug hele minutter (TT:MM) til passage-tider."
+    },
+    "weekdays_or_date": {
+      "message": "Vælg enten ugedage eller én dato."
+    },
+    "one_lock": {
+      "message": "Vælg præcis én lås."
+    },
+    "no_passage_time": {
+      "message": "Der er ingen passage-tid #{time_id} på denne lås."
+    },
+    "closed_days_web": {
+      "message": "Lukkedage styres på weaccess.net."
+    },
+    "wrong_code": {
+      "message": "Forkert eller manglende kode. Døren blev ikke låst op."
     }
   }
 }

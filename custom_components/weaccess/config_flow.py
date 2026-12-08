@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import re
 import secrets
+from collections.abc import Mapping
 from typing import Any
 
 import voluptuous as vol
@@ -39,6 +40,7 @@ SCHEMA = vol.Schema(
         vol.Optional(CONF_BASE_URL, default=DEFAULT_BASE_URL): str,
     }
 )
+REAUTH_SCHEMA = vol.Schema({vol.Required(CONF_PARTNER_KEY): str, vol.Required(CONF_API_KEY): str})
 NEW_CODE = "new_code"
 
 
@@ -85,6 +87,37 @@ class WeAccessConfigFlow(ConfigFlow, domain=DOMAIN):
             else:
                 return self.async_create_entry(title=f"WeAccess {title}", data=data)
         return self.async_show_form(step_id="user", data_schema=SCHEMA, errors=errors)
+
+    async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
+        """The stored keys were rejected; ask for new ones."""
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        entry = self._get_reauth_entry()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            data = {**entry.data, **{k: str(v).strip() for k, v in user_input.items()}}
+            api = WeAccessApi(
+                async_get_clientsession(self.hass),
+                data.get(CONF_BASE_URL, DEFAULT_BASE_URL),
+                data[CONF_PARTNER_KEY],
+                data[CONF_API_KEY],
+                data[CONF_SITE_ID],
+            )
+            try:
+                await api.site_name()
+            except WeAccessAuthError:
+                errors["base"] = "invalid_auth"
+            except WeAccessError:
+                errors["base"] = "cannot_connect"
+            else:
+                return self.async_update_reload_and_abort(entry, data=data)
+        return self.async_show_form(
+            step_id="reauth_confirm",
+            data_schema=REAUTH_SCHEMA,
+            errors=errors,
+            description_placeholders={"site": entry.title},
+        )
 
 
 class WeAccessOptionsFlow(OptionsFlow):

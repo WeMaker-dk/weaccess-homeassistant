@@ -10,7 +10,6 @@ from typing import Any
 
 from homeassistant.components.lock import LockEntity
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import WeAccessConfigEntry
@@ -18,6 +17,7 @@ from .api import WeAccessError
 from .config_flow import code_matches
 from .const import OPT_REQUIRE_CODE
 from .entity import WeAccessDoorEntity
+from .errors import api_error, invalid
 
 
 async def async_setup_entry(
@@ -63,7 +63,7 @@ class WeAccessLock(WeAccessDoorEntity, LockEntity):
             await self.coordinator.api.command(self._door_id, action)
         except WeAccessError as err:
             # Surface the failure; never retry an unlock automatically.
-            raise HomeAssistantError(f"WeAccess {action} failed: {err}") from err
+            raise api_error(action, err) from err
         # Accepted only means queued; the reported state follows on the next
         # refresh (auto-lock may already have relocked by then).
         await self.coordinator.async_request_refresh()
@@ -76,5 +76,5 @@ class WeAccessLock(WeAccessDoorEntity, LockEntity):
         if options.get(OPT_REQUIRE_CODE) and not await self.hass.async_add_executor_job(
             code_matches, kwargs.get("code"), dict(options)
         ):
-            raise ServiceValidationError("Wrong or missing code for unlocking")
+            raise invalid("wrong_code")
         await self._command("unlock")

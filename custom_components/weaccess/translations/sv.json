@@ -1,0 +1,275 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Anslut WeAccess",
+        "data": {
+          "site_id": "Site-ID",
+          "partner_key": "Partnernyckel",
+          "api_key": "API-nyckel",
+          "base_url": "API-URL"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Logga in på WeAccess igen",
+        "description": "WeAccess godkänner inte längre de sparade nycklarna för {site}. Ange nya nycklar.",
+        "data": {
+          "partner_key": "Partnernyckel",
+          "api_key": "API-nyckel"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Felaktiga uppgifter",
+      "cannot_connect": "Kunde inte nå WeAccess"
+    },
+    "abort": {
+      "already_configured": "Den här platsen är redan tillagd",
+      "reauth_successful": "Inloggad igen"
+    }
+  },
+  "entity": {
+    "number": {
+      "auto_lock": {
+        "name": "Autolås"
+      }
+    },
+    "switch": {
+      "passage_schedule": {
+        "name": "Passageschema"
+      }
+    },
+    "binary_sensor": {
+      "gateway": {
+        "name": "Gateway"
+      },
+      "low_battery": {
+        "name": "Lågt batteri"
+      }
+    },
+    "event": {
+      "activity": {
+        "name": "Aktivitet",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "unlock": "Upplåst",
+              "lock": "Låst",
+              "other": "Annat",
+              "failed": "Misslyckat försök"
+            }
+          }
+        }
+      }
+    },
+    "calendar": {
+      "access": {
+        "name": "Åtkomst"
+      }
+    },
+    "sensor": {
+      "guest_accesses": {
+        "name": "Aktiva gäståtkomster"
+      }
+    }
+  },
+  "services": {
+    "create_guest_access": {
+      "name": "Skapa gäståtkomst",
+      "description": "Ger en gäst en tillfällig PIN-kod på de valda låsen.",
+      "fields": {
+        "entity_id": {
+          "name": "Lås",
+          "description": "WeAccess-lås som gästen får öppna (samma plats)."
+        },
+        "name": {
+          "name": "Gästens namn",
+          "description": "Visas i WeAccess aktivitetslogg."
+        },
+        "valid_from": {
+          "name": "Giltig från",
+          "description": "När koden börjar fungera."
+        },
+        "valid_to": {
+          "name": "Giltig till",
+          "description": "När koden slutar fungera."
+        },
+        "code": {
+          "name": "PIN-kod",
+          "description": "Valfri, 4-9 siffror, får inte börja med 0. Tom = WeAccess väljer en."
+        }
+      }
+    },
+    "delete_guest_access": {
+      "name": "Ta bort gäståtkomst",
+      "description": "Tar bort en gäståtkomst innan den löper ut.",
+      "fields": {
+        "entity_id": {
+          "name": "Lås",
+          "description": "WeAccess-lås som gästen får öppna (samma plats)."
+        },
+        "guest_id": {
+          "name": "Gäst-ID",
+          "description": "Det guest_id du fick när åtkomsten skapades."
+        }
+      }
+    },
+    "add_passage_time": {
+      "name": "Lägg till passagetid",
+      "description": "Håller dörren olåst under en tid, på valda veckodagar eller ett datum. Sparas i låset, så det fungerar utan Home Assistant.",
+      "fields": {
+        "entity_id": {
+          "name": "Lås",
+          "description": "WeAccess-lås (samma plats)."
+        },
+        "weekdays": {
+          "name": "Veckodagar",
+          "description": "Upprepas varje vecka på dessa dagar. Lämna tomt om du väljer ett datum."
+        },
+        "date": {
+          "name": "Datum",
+          "description": "En enda dag i stället för veckodagar."
+        },
+        "start_time": {
+          "name": "Från",
+          "description": "Dörren låses upp vid den här tiden."
+        },
+        "end_time": {
+          "name": "Till",
+          "description": "Dörren låses igen vid den här tiden."
+        }
+      }
+    },
+    "remove_passage_time": {
+      "name": "Ta bort passagetid",
+      "description": "Tar bort en passagetid. Id står på låsets passageschema-brytare (#id).",
+      "fields": {
+        "entity_id": {
+          "name": "Lås",
+          "description": "WeAccess-låset som tiden hör till."
+        },
+        "time_id": {
+          "name": "Tid-id",
+          "description": "Talet efter # i passageschemats lista."
+        }
+      }
+    }
+  },
+  "selector": {
+    "weekdays": {
+      "options": {
+        "mon": "Måndag",
+        "tue": "Tisdag",
+        "wed": "Onsdag",
+        "thu": "Torsdag",
+        "fri": "Fredag",
+        "sat": "Lördag",
+        "sun": "Söndag"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "WeAccess-inställningar",
+        "description": "Kräv en kod när ett lås låses upp från Home Assistant (instrumentpanel, röst, automationer). Låsning kräver aldrig kod.",
+        "data": {
+          "require_code": "Kräv kod för upplåsning",
+          "new_code": "Ny kod (4-8 siffror)",
+          "low_battery_percent": "Varna för lågt batteri vid"
+        },
+        "data_description": {
+          "new_code": "Lämna tomt för att behålla nuvarande kod.",
+          "low_battery_percent": "Sensorn Lågt batteri slås på vid den här nivån eller lägre."
+        }
+      }
+    },
+    "error": {
+      "invalid_code": "Koden måste vara 4-8 siffror",
+      "code_required": "Ange en kod för att slå på det"
+    }
+  },
+  "exceptions": {
+    "unlock_busy": {
+      "message": "Det är okänt om upplåsningen gick igenom: WeAccess, gatewayen eller låset svarade inte i tid. Kontrollera låset innan du försöker igen."
+    },
+    "unlock_failed": {
+      "message": "Upplåsningen avvisades av WeAccess: {error}"
+    },
+    "lock_busy": {
+      "message": "Det är okänt om låsningen gick igenom: WeAccess, gatewayen eller låset svarade inte i tid. Kontrollera låset innan du försöker igen."
+    },
+    "lock_failed": {
+      "message": "Låsningen avvisades av WeAccess: {error}"
+    },
+    "auto_lock_busy": {
+      "message": "Det är okänt om ändringen av autolås gick igenom: WeAccess, gatewayen eller låset svarade inte i tid. Kontrollera låset innan du försöker igen."
+    },
+    "auto_lock_failed": {
+      "message": "Ändringen av autolås avvisades av WeAccess: {error}"
+    },
+    "passage_schedule_busy": {
+      "message": "Det är okänt om ändringen av passageschemat gick igenom: WeAccess, gatewayen eller låset svarade inte i tid. Kontrollera låset innan du försöker igen."
+    },
+    "passage_schedule_failed": {
+      "message": "Ändringen av passageschemat avvisades av WeAccess: {error}"
+    },
+    "guest_create_busy": {
+      "message": "Det är okänt om skapandet av gäståtkomsten gick igenom: WeAccess, gatewayen eller låset svarade inte i tid. Kontrollera låset innan du försöker igen."
+    },
+    "guest_create_failed": {
+      "message": "Skapandet av gäståtkomsten avvisades av WeAccess: {error}"
+    },
+    "guest_delete_busy": {
+      "message": "Det är okänt om borttagningen av gäståtkomsten gick igenom: WeAccess, gatewayen eller låset svarade inte i tid. Kontrollera låset innan du försöker igen."
+    },
+    "guest_delete_failed": {
+      "message": "Borttagningen av gäståtkomsten avvisades av WeAccess: {error}"
+    },
+    "passage_add_busy": {
+      "message": "Det är okänt om tillägget av passagetiden gick igenom: WeAccess, gatewayen eller låset svarade inte i tid. Kontrollera låset innan du försöker igen. Redan skapade och aktiva: {created}."
+    },
+    "passage_add_failed": {
+      "message": "Tillägget av passagetiden avvisades av WeAccess: {error} Redan skapade och aktiva: {created}."
+    },
+    "passage_remove_busy": {
+      "message": "Det är okänt om borttagningen av passagetiden gick igenom: WeAccess, gatewayen eller låset svarade inte i tid. Kontrollera låset innan du försöker igen."
+    },
+    "passage_remove_failed": {
+      "message": "Borttagningen av passagetiden avvisades av WeAccess: {error}"
+    },
+    "not_weaccess_lock": {
+      "message": "{entity_id} är inte ett WeAccess-lås."
+    },
+    "not_loaded": {
+      "message": "{entity_id} är inte redo än. Försök igen om en stund."
+    },
+    "same_site": {
+      "message": "Alla lås måste tillhöra samma WeAccess-plats."
+    },
+    "choose_lock": {
+      "message": "Välj minst ett WeAccess-lås."
+    },
+    "end_after_start": {
+      "message": "Slutet måste vara efter starten."
+    },
+    "whole_minutes": {
+      "message": "Använd hela minuter (TT:MM) för passagetider."
+    },
+    "weekdays_or_date": {
+      "message": "Välj antingen veckodagar eller ett datum."
+    },
+    "one_lock": {
+      "message": "Välj exakt ett lås."
+    },
+    "no_passage_time": {
+      "message": "Det finns ingen passagetid #{time_id} på det här låset."
+    },
+    "closed_days_web": {
+      "message": "Stängda dagar hanteras på weaccess.net."
+    },
+    "wrong_code": {
+      "message": "Fel eller saknad kod. Dörren låstes inte upp."
+    }
+  }
+}

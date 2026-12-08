@@ -14,7 +14,7 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import ATTR_ENTITY_ID, Platform
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
-from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError, ServiceValidationError
+from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
@@ -23,6 +23,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 
 from .api import Door, DoorEvent, GuestAccess, PassageDay, WeAccessApi, WeAccessAuthError, WeAccessError
+from .errors import api_error, invalid
 from .const import (
     CONF_API_KEY,
     CONF_BASE_URL,
@@ -106,6 +107,15 @@ class WeAccessCoordinator(DataUpdateCoordinator[dict[str, Door]]):
         # fires once per guest), kept across restarts: visit id -> valid_to.
         self._arrived_store: Store[dict[str, str]] = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.arrived")
         self._arrived: dict[str, str] = {}
+
+    def diagnostics_events(self) -> dict[str, Any]:
+        return {
+            "cursor": self._events_cursor,
+            "paging": self._events_paging,
+            "seeding": self._seeding,
+            "seen_ids": len(self._seen_event_ids),
+            "guests_arrived": len(self._arrived),
+        }
 
     async def async_load_arrived(self) -> None:
         data = await self._arrived_store.async_load()
@@ -287,16 +297,16 @@ def _resolve_doors(hass: HomeAssistant, entity_ids: list[str]) -> tuple[WeAccess
     for entity_id in entity_ids:
         reg = registry.async_get(entity_id)
         if reg is None or reg.platform != DOMAIN or not reg.unique_id.endswith("_lock"):
-            raise ServiceValidationError(f"{entity_id} is not a WeAccess lock")
+            raise invalid("not_weaccess_lock", entity_id=entity_id)
         this_entry = hass.config_entries.async_get_entry(reg.config_entry_id or "")
         if this_entry is None or this_entry.state is not ConfigEntryState.LOADED:
-            raise ServiceValidationError(f"{entity_id} is not loaded")
+            raise invalid("not_loaded", entity_id=entity_id)
         if entry is not None and entry.entry_id != this_entry.entry_id:
-            raise ServiceValidationError("All locks must belong to the same WeAccess site")
+            raise invalid("same_site")
         entry = this_entry
         door_ids.append(reg.unique_id.removesuffix("_lock"))
     if entry is None:
-        raise ServiceValidationError("Choose at least one WeAccess lock")
+        raise invalid("choose_lock")
     return entry, door_ids
 
 
@@ -332,7 +342,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         valid_from = _to_utc(call.data["valid_from"])
         valid_to = _to_utc(call.data["valid_to"])
         if valid_to <= valid_from:
-            raise ServiceValidationError("The end must be after the start")
+            raise invalid("end_after_start")
         try:
             res = await entry.runtime_data.api.create_guest_access(
                 call.data["name"],
@@ -342,7 +352,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
                 call.data.get("code"),
             )
         except WeAccessError as err:
-            raise HomeAssistantError(f"WeAccess guest access failed: {err}") from err
+            raise api_error("guest_create", err) from err
         await entry.runtime_data.async_request_refresh()
         return {
             "guest_id": res.get("visitId"),
@@ -356,21 +366,21 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         try:
             await entry.runtime_data.api.delete_guest_access(call.data["guest_id"])
         except WeAccessError as err:
-            raise HomeAssistantError(f"WeAccess delete guest access failed: {err}") from err
+            raise api_error("guest_delete", err) from err
         await entry.runtime_data.async_request_refresh()
 
     async def add_passage(call: ServiceCall) -> ServiceResponse:
         entry, door_ids = _resolve_doors(hass, call.data[ATTR_ENTITY_ID])
         if any(t.second or t.microsecond for t in (call.data["start_time"], call.data["end_time"])):
-            raise ServiceValidationError("Use whole minutes (HH:MM) for passage times")
+            raise invalid("whole_minutes")
         start: str = call.data["start_time"].strftime("%H:%M")
         end: str = call.data["end_time"].strftime("%H:%M")
         if end <= start:
-            raise ServiceValidationError("The end time must be after the start time")
+            raise invalid("end_after_start")
         day = call.data.get("date")
         weekdays: list[str] = call.data.get("weekdays") or []
         if (day is None) == (not weekdays):
-            raise ServiceValidationError("Choose either weekdays or one date")
+            raise invalid("weekdays_or_date")
         if day is not None:
             windows = [{"action": "INCLUDE", "patternType": "ONE_DAY", "startDate": day.isoformat(),
                         "startTime": start, "endTime": end}]
@@ -388,10 +398,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         except WeAccessError as err:
             # Earlier times are already active on their locks. Say exactly
             # which, so they can be removed or kept instead of re-created.
-            done = ", ".join(f"#{c['time_id']} on {c['lock']}" for c in created) or "none"
-            raise HomeAssistantError(
-                f"WeAccess passage time failed: {err}. Already created and active: {done}"
-            ) from err
+            done = ", ".join(f"#{c['time_id']} ({c['lock']})" for c in created) or "-"
+            raise api_error("passage_add", err, created=done) from err
         finally:
             await entry.runtime_data.async_request_refresh()
         return {"created": created}
@@ -399,22 +407,22 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def remove_passage(call: ServiceCall) -> None:
         entry, door_ids = _resolve_doors(hass, call.data[ATTR_ENTITY_ID])
         if len(door_ids) != 1:
-            raise ServiceValidationError("Choose exactly one lock")
+            raise invalid("one_lock")
         door = (entry.runtime_data.data or {}).get(door_ids[0])
         window = next(
             (w for w in (door.passage_window_list if door else []) if w.get("id") == call.data["time_id"]),
             None,
         )
         if window is None:
-            raise ServiceValidationError(f"No passage time #{call.data['time_id']} on this lock")
+            raise invalid("no_passage_time", time_id=str(call.data["time_id"]))
         if window.get("action") == "EXCLUDE":
             # Removing a closed day can open the door on that day; keep that
             # decision on weaccess.net where the whole schedule is visible.
-            raise ServiceValidationError("Closed days are managed on weaccess.net")
+            raise invalid("closed_days_web")
         try:
             await entry.runtime_data.api.delete_passage_window(door_ids[0], call.data["time_id"])
         except WeAccessError as err:
-            raise HomeAssistantError(f"WeAccess remove passage time failed: {err}") from err
+            raise api_error("passage_remove", err) from err
         finally:
             await entry.runtime_data.async_request_refresh()
 
