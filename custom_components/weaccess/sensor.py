@@ -1,4 +1,4 @@
-"""Battery and guest codes per lock, and guest accesses per site."""
+"""Battery per lock, and guest accesses per site."""
 
 from __future__ import annotations
 
@@ -8,12 +8,14 @@ from typing import Any
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.const import PERCENTAGE, EntityCategory
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
 from . import WeAccessConfigEntry, WeAccessCoordinator
 from .api import GuestAccess
+from .const import DOMAIN
 from .entity import WeAccessDoorEntity, site_device
 
 # Ended guests stay in the overview this long, so a code that just expired
@@ -25,10 +27,15 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: WeAccessConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     coordinator = entry.runtime_data
+    registry = er.async_get(hass)
     entities: list[SensorEntity] = []
     for door_id in coordinator.data:
         entities.append(WeAccessBattery(coordinator, door_id))
-        entities.append(WeAccessDoorGuests(coordinator, door_id))
+        # Guest codes are shown in the site overview (card, calendar), not on
+        # each lock; drop the per-lock sensor an earlier version created.
+        stale = registry.async_get_entity_id("sensor", DOMAIN, f"{door_id}_guests")
+        if stale:
+            registry.async_remove(stale)
     entities.append(WeAccessGuestAccesses(coordinator, entry.title))
     async_add_entities(entities)
 
@@ -97,29 +104,6 @@ class WeAccessBattery(WeAccessDoorEntity, SensorEntity):
     @property
     def native_value(self) -> int | None:
         return self.door.battery_percent if self.door else None
-
-
-class WeAccessDoorGuests(WeAccessDoorEntity, SensorEntity):
-    """Guest codes on this lock: state = active now, list in the attributes."""
-
-    _attr_translation_key = "door_guests"
-
-    def __init__(self, coordinator, door_id: str) -> None:
-        super().__init__(coordinator, door_id)
-        self._attr_unique_id = f"{door_id}_guests"
-
-    @property
-    def available(self) -> bool:
-        return super().available and self.coordinator.guests is not None
-
-    @property
-    def native_value(self) -> int | None:
-        rows = guest_rows(self.coordinator.guests or [], self._door_id)
-        return sum(1 for r in rows if r["status"] == "active")
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        return {"guests": guest_rows(self.coordinator.guests or [], self._door_id)}
 
 
 class WeAccessGuestAccesses(CoordinatorEntity[WeAccessCoordinator], SensorEntity):
