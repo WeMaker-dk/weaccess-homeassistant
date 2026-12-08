@@ -38,16 +38,20 @@ class WeAccessPassageSchedule(WeAccessDoorEntity, SwitchEntity):
 
     @property
     def available(self) -> bool:
-        return super().available and self.door is not None and self.door.passage_enabled is not None
+        # Only doors with passage time windows set up on weaccess.net. Without
+        # windows the switch would do nothing useful, and switching it would
+        # still push an empty schedule to the lock (and "off" also locks it).
+        door = self.door
+        return (
+            super().available
+            and door is not None
+            and door.passage_enabled is not None
+            and door.passage_windows > 0
+        )
 
     @property
     def is_on(self) -> bool | None:
-        # A door that never had passage set up reports "enabled" with no time
-        # windows; that does nothing at the door, so show it as off.
-        door = self.door
-        if door is None or door.passage_enabled is None:
-            return None
-        return door.passage_enabled and door.passage_windows > 0
+        return self.door.passage_enabled if self.door else None
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
