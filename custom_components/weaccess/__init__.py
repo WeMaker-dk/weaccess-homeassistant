@@ -59,12 +59,15 @@ class WeAccessCoordinator(DataUpdateCoordinator[dict[str, Door]]):
         # next one re-reads EVENT_OVERLAP before it, because a lock that was
         # offline uploads old events late; ids already seen are dropped.
         # While paging through a full page it continues exactly from the
-        # cursor so it always moves forward. The first poll only records the
-        # ids that exist, so history is not replayed into automations.
+        # cursor so it always moves forward. Until the first catch-up is done
+        # (_seeding) ids are only recorded, so history is not replayed into
+        # automations. Seen ids are kept by event time for the whole window
+        # that can be re-read, so an overlap re-read never fires twice.
         self._events_cursor: str | None = None
         self._events_last_id: str | None = None
         self._events_paging = False
-        self._seen_event_ids: dict[str, None] = {}
+        self._seeding = True
+        self._seen_event_ids: dict[str, datetime] = {}
         self.new_events: list[DoorEvent] = []
 
     def _events_request(self) -> tuple[str, str | None]:
@@ -80,7 +83,6 @@ class WeAccessCoordinator(DataUpdateCoordinator[dict[str, Door]]):
         return (cursor - EVENT_OVERLAP).isoformat(), None
 
     async def _async_update_data(self) -> dict[str, Door]:
-        first_poll = self._events_cursor is None
         try:
             doors = await self.api.doors()
             since, after_id = self._events_request()
@@ -95,14 +97,18 @@ class WeAccessCoordinator(DataUpdateCoordinator[dict[str, Door]]):
             self._events_last_id = last_id
         elif self._events_cursor is None:
             self._events_cursor = dt_util.utcnow().isoformat()
+        now = dt_util.utcnow()
         fresh = [e for e in events if e.event_id not in self._seen_event_ids]
         for e in fresh:
-            self._seen_event_ids[e.event_id] = None
-        while len(self._seen_event_ids) > 5000:
-            # Forget the oldest ids first (dicts keep insertion order).
-            del self._seen_event_ids[next(iter(self._seen_event_ids))]
-        if first_poll:
+            self._seen_event_ids[e.event_id] = dt_util.parse_datetime(e.at) or now
+        # Forget ids only once they are older than anything a re-read can return.
+        cursor_dt = dt_util.parse_datetime(self._events_cursor or "") or now
+        horizon = min(cursor_dt, now) - EVENT_OVERLAP * 2
+        self._seen_event_ids = {k: v for k, v in self._seen_event_ids.items() if v >= horizon}
+        if self._seeding:
             fresh = []
+            if not has_more:
+                self._seeding = False
         self.new_events = fresh
         for e in fresh:
             self.hass.bus.async_fire(
