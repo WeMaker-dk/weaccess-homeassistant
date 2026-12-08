@@ -18,7 +18,7 @@ from homeassistant.helpers.typing import ConfigType
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .api import Door, DoorEvent, WeAccessApi, WeAccessAuthError, WeAccessError
+from .api import Door, DoorEvent, GuestAccess, WeAccessApi, WeAccessAuthError, WeAccessError
 from .const import (
     CONF_API_KEY,
     CONF_BASE_URL,
@@ -32,6 +32,7 @@ from .const import (
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS = [
     Platform.BINARY_SENSOR,
+    Platform.CALENDAR,
     Platform.EVENT,
     Platform.LOCK,
     Platform.NUMBER,
@@ -73,6 +74,9 @@ class WeAccessCoordinator(DataUpdateCoordinator[dict[str, Door]]):
         self._seeding = True
         self._seen_event_ids: dict[str, datetime] = {}
         self.new_events: list[DoorEvent] = []
+        # None = the API has no guest list yet.
+        self.guests: list[GuestAccess] | None = None
+        self.site_id = api.site_id
 
     def _events_request(self) -> tuple[str, str | None]:
         """(since, after_id) for the next events call."""
@@ -91,6 +95,7 @@ class WeAccessCoordinator(DataUpdateCoordinator[dict[str, Door]]):
             doors = await self.api.doors()
             since, after_id = self._events_request()
             events, cursor, last_id, has_more = await self.api.events_since(since, after_id)
+            self.guests = await self.api.guest_accesses()
         except WeAccessAuthError as err:
             raise ConfigEntryAuthFailed(str(err)) from err
         except WeAccessError as err:
@@ -177,6 +182,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             )
         except WeAccessError as err:
             raise HomeAssistantError(f"WeAccess guest access failed: {err}") from err
+        await entry.runtime_data.async_request_refresh()
         return {
             "guest_id": res.get("visitId"),
             "code": res.get("code"),
@@ -190,6 +196,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             await entry.runtime_data.api.delete_guest_access(call.data["guest_id"])
         except WeAccessError as err:
             raise HomeAssistantError(f"WeAccess delete guest access failed: {err}") from err
+        await entry.runtime_data.async_request_refresh()
 
     async def add_passage(call: ServiceCall) -> ServiceResponse:
         entry, door_ids = _resolve_doors(hass, call.data[ATTR_ENTITY_ID])

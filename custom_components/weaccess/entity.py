@@ -2,12 +2,23 @@
 
 from __future__ import annotations
 
-from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import WeAccessCoordinator
 from .api import Door
 from .const import DOMAIN
+
+
+def site_device(coordinator: WeAccessCoordinator, title: str) -> DeviceInfo:
+    """The site itself as a device, for entities that are not about one door."""
+    return DeviceInfo(
+        identifiers={(DOMAIN, f"site_{coordinator.site_id}")},
+        name=title,
+        manufacturer="WeAccess",
+        model="WeAccess site",
+        entry_type=DeviceEntryType.SERVICE,
+    )
 
 
 class WeAccessDoorEntity(CoordinatorEntity[WeAccessCoordinator]):

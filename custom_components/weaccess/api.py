@@ -44,6 +44,31 @@ class Door:
 
 
 @dataclass
+class GuestDoor:
+    door_id: str
+    door_name: str
+    on_lock: bool | None
+
+
+@dataclass
+class GuestAccess:
+    visit_id: str
+    name: str
+    code_masked: str | None
+    valid_from: str
+    valid_to: str
+    status: str
+    doors: list[GuestDoor] = field(default_factory=list)
+
+
+@dataclass
+class PassageDay:
+    date: str
+    start_time: str
+    end_time: str
+
+
+@dataclass
 class DoorEvent:
     event_id: str
     door_id: str
@@ -99,6 +124,10 @@ class WeAccessApi:
                 return data
         except (aiohttp.ClientError, TimeoutError) as err:
             raise WeAccessError(str(err) or "Request timed out") from err
+
+    @property
+    def site_id(self) -> str:
+        return self._site
 
     async def site_name(self) -> str:
         data = await self._request("GET", "/doors")
@@ -211,6 +240,53 @@ class WeAccessApi:
 
     async def delete_passage_window(self, door_id: str, window_id: int) -> None:
         await self._request("DELETE", f"/door/{door_id}/passage-mode/windows/{int(window_id)}")
+
+    async def guest_accesses(self, include_ended: bool = False) -> list[GuestAccess] | None:
+        """Guest accesses on the site; None if the API does not offer the list yet."""
+        path = f"/visits?limit=200&includeEnded={'true' if include_ended else 'false'}"
+        try:
+            data = await self._request("GET", path)
+        except WeAccessAuthError:
+            raise
+        except WeAccessNotFoundError:
+            return None
+        out: list[GuestAccess] = []
+        for v in data.get("visits") or []:
+            if not isinstance(v, dict) or not v.get("visitId"):
+                continue
+            doors = [
+                GuestDoor(
+                    door_id=str(d.get("doorId")),
+                    door_name=str(d.get("doorName") or d.get("doorId")),
+                    on_lock=d.get("onLock") if isinstance(d.get("onLock"), bool) else None,
+                )
+                for d in v.get("doors") or []
+                if isinstance(d, dict) and d.get("doorId")
+            ]
+            out.append(
+                GuestAccess(
+                    visit_id=str(v["visitId"]),
+                    name=str(v.get("name") or ""),
+                    code_masked=v.get("codeMasked") if isinstance(v.get("codeMasked"), str) else None,
+                    valid_from=str(v.get("validFrom") or ""),
+                    valid_to=str(v.get("validTo") or ""),
+                    status=str(v.get("status") or "unknown"),
+                    doors=doors,
+                )
+            )
+        return out
+
+    async def passage_days(self, door_id: str, date_from: str, date_to: str) -> tuple[str | None, list[PassageDay]]:
+        """Open passage days (local times) for a door, with the schedule's time zone."""
+        data = await self._request(
+            "GET", f"/door/{door_id}/passage-mode/schedule?from={quote(date_from)}&to={quote(date_to)}"
+        )
+        days: list[PassageDay] = []
+        for d in data.get("days") or []:
+            if isinstance(d, dict) and d.get("isOpen") and d.get("startTime") and d.get("endTime"):
+                days.append(PassageDay(str(d.get("date")), str(d["startTime"]), str(d["endTime"])))
+        tz = data.get("timeZone")
+        return (tz if isinstance(tz, str) else None), days
 
     async def set_passage(self, door_id: str, enabled: bool) -> None:
         await self._request("PATCH", f"/door/{door_id}/passage-mode", json={"isEnabled": enabled})

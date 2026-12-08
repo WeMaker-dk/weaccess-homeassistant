@@ -48,6 +48,16 @@
           }
         }
       }
+    },
+    "calendar": {
+      "access": {
+        "name": "Access"
+      }
+    },
+    "sensor": {
+      "guest_accesses": {
+        "name": "Guest accesses"
+      }
     }
   },
   "services": {
