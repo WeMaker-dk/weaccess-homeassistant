@@ -56,10 +56,10 @@
     },
     "sensor": {
       "guest_accesses": {
-        "name": "Gæsteadgange"
+        "name": "Aktive gæsteadgange"
       },
       "door_guests": {
-        "name": "Gæstekoder"
+        "name": "Aktive gæstekoder"
       }
     }
   },
