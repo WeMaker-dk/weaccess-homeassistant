@@ -42,6 +42,7 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 SERVICE_CREATE_GUEST = "create_guest_access"
 SERVICE_DELETE_GUEST = "delete_guest_access"
 EVENT_BUS_TYPE = f"{DOMAIN}_event"
+EVENT_OVERLAP = timedelta(hours=1)
 
 
 class WeAccessCoordinator(DataUpdateCoordinator[dict[str, Door]]):
@@ -54,24 +55,54 @@ class WeAccessCoordinator(DataUpdateCoordinator[dict[str, Door]]):
             update_interval=timedelta(seconds=SCAN_INTERVAL_SECONDS),
         )
         self.api = api
-        # Events newer than this are fetched; starts at "now" so history is
-        # not replayed into automations when Home Assistant starts.
-        self._events_since: str | None = dt_util.utcnow().isoformat()
-        self._seen_event_ids: set[str] = set()
+        # Event cursor (server time, inclusive). After a caught-up poll the
+        # next one re-reads EVENT_OVERLAP before it, because a lock that was
+        # offline uploads old events late; ids already seen are dropped.
+        # While paging through a full page it continues exactly from the
+        # cursor so it always moves forward. The first poll only records the
+        # ids that exist, so history is not replayed into automations.
+        self._events_cursor: str | None = None
+        self._events_last_id: str | None = None
+        self._events_paging = False
+        self._seen_event_ids: dict[str, None] = {}
         self.new_events: list[DoorEvent] = []
 
+    def _events_request(self) -> tuple[str, str | None]:
+        """(since, after_id) for the next events call."""
+        if self._events_cursor is None:
+            return (dt_util.utcnow() - EVENT_OVERLAP).isoformat(), None
+        if self._events_paging and self._events_last_id:
+            # Continue strictly after the last event of the full page.
+            return self._events_cursor, self._events_last_id
+        cursor = dt_util.parse_datetime(self._events_cursor)
+        if cursor is None:
+            return self._events_cursor, None
+        return (cursor - EVENT_OVERLAP).isoformat(), None
+
     async def _async_update_data(self) -> dict[str, Door]:
+        first_poll = self._events_cursor is None
         try:
             doors = await self.api.doors()
-            events, self._events_since = await self.api.events_since(self._events_since)
+            since, after_id = self._events_request()
+            events, cursor, last_id, has_more = await self.api.events_since(since, after_id)
         except WeAccessAuthError as err:
             raise ConfigEntryAuthFailed(str(err)) from err
         except WeAccessError as err:
             raise UpdateFailed(str(err)) from err
+        self._events_paging = has_more
+        if cursor:
+            self._events_cursor = cursor
+            self._events_last_id = last_id
+        elif self._events_cursor is None:
+            self._events_cursor = dt_util.utcnow().isoformat()
         fresh = [e for e in events if e.event_id not in self._seen_event_ids]
-        self._seen_event_ids.update(e.event_id for e in fresh)
-        if len(self._seen_event_ids) > 2000:
-            self._seen_event_ids = {e.event_id for e in fresh}
+        for e in fresh:
+            self._seen_event_ids[e.event_id] = None
+        while len(self._seen_event_ids) > 5000:
+            # Forget the oldest ids first (dicts keep insertion order).
+            del self._seen_event_ids[next(iter(self._seen_event_ids))]
+        if first_poll:
+            fresh = []
         self.new_events = fresh
         for e in fresh:
             self.hass.bus.async_fire(

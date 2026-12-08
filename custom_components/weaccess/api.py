@@ -158,18 +158,28 @@ class WeAccessApi:
         door.door_open = open_ if isinstance(open_, bool) else None
         door.status_updated_at = st.get("updatedAt")
 
-    async def events_since(self, since: str | None) -> tuple[list[DoorEvent], str | None]:
-        """New door events after since (oldest first). Empty if not supported yet."""
+    async def events_since(
+        self, since: str | None, after_id: str | None = None
+    ) -> tuple[list[DoorEvent], str | None, str | None, bool]:
+        """Door events oldest first: at or after since, or strictly after
+        (since, after_id) when continuing a page.
+
+        Returns (events, latest_at, last_event_id, has_more). latest_at is
+        None when nothing moved the cursor (no events, or the API does not
+        offer events yet), so the caller keeps its own cursor.
+        """
         limit = 100
         path = f"/events?limit={limit}"
         if since:
             path += f"&since={quote(since)}"
+            if after_id:
+                path += f"&afterId={quote(after_id)}"
         try:
             data = await self._request("GET", path)
         except WeAccessAuthError:
             raise
         except WeAccessNotFoundError:
-            return [], since
+            return [], None, None, False
         out: list[DoorEvent] = []
         for e in data.get("events") or []:
             if not isinstance(e, dict) or not e.get("eventId") or not e.get("doorId"):
@@ -185,12 +195,14 @@ class WeAccessApi:
                     user_name=e.get("userName") if isinstance(e.get("userName"), str) else None,
                 )
             )
-        if len(out) >= limit and out[-1].at:
-            # Full page: continue from the last event we actually got. since
-            # is inclusive, so events sharing that timestamp come again and
-            # are dropped by event id in the coordinator.
-            return out, out[-1].at
-        return out, data.get("latestAt") or since
+        latest = data.get("latestAt")
+        last_id = data.get("lastEventId")
+        return (
+            out,
+            latest if isinstance(latest, str) and latest else None,
+            str(last_id) if last_id else None,
+            bool(data.get("hasMore")),
+        )
 
     async def set_passage(self, door_id: str, enabled: bool) -> None:
         await self._request("PATCH", f"/door/{door_id}/passage-mode", json={"isEnabled": enabled})
