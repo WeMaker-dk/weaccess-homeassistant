@@ -121,38 +121,53 @@ class WeAccessCoordinator(DataUpdateCoordinator[dict[str, Door]]):
         data = await self._arrived_store.async_load()
         self._arrived = {str(k): str(v) for k, v in data.items()} if isinstance(data, dict) else {}
 
-    def _guest_arrivals(self, events: list[DoorEvent], doors: dict[str, Door]) -> None:
-        """Fire EVENT_GUEST_ARRIVED the first time a guest's code is used.
-
-        Events carry the code user's name, not the guest access id, so the
-        match is name + door + validity. When that is not unique (two guests
-        with the same name at the same time), nothing is claimed.
-        """
-        guests = self.guests
-        changed = False
-        for e in events if guests else []:
-            if not (e.success and e.action == "unlock" and e.method == "code" and e.user_name):
+    def _forget_unlocked_states(self, events: list[DoorEvent], doors: dict[str, Door]) -> None:
+        """A "locked" status older than an unlock event is no longer true."""
+        for e in events:
+            if not (e.success and e.action == "unlock") or e.door_id not in doors:
                 continue
+            fetched = _aware(self.api.status_fetched_at(e.door_id) or "")
             at = _aware(e.at)
-            if at is None:
+            if fetched is not None and at is not None and at > fetched:
+                self.api.forget_lock_state(e.door_id)
+                doors[e.door_id].lock_state = "unknown"
+
+    def _match_guest(self, e: DoorEvent) -> GuestAccess | None:
+        """The guest access behind a code unlock, or None when not certain.
+
+        Exact when the API sends guestId. Older APIs only send the code
+        user's name, then the match is name + door + validity, and a
+        non-unique match (two guests with the same name) claims nothing.
+        """
+        guests = self.guests or []
+        if e.guest_id:
+            return next((g for g in guests if g.visit_id == e.guest_id), None)
+        at = _aware(e.at)
+        if at is None or not e.user_name:
+            return None
+        name = e.user_name.strip().casefold()
+        candidates = []
+        for g in guests:
+            start = _aware(g.valid_from)
+            end = _aware(g.valid_to)
+            if start is None or end is None or g.name.strip().casefold() != name:
                 continue
-            name = e.user_name.strip().casefold()
-            candidates = []
-            for g in guests or []:
-                start = _aware(g.valid_from)
-                end = _aware(g.valid_to)
-                if start is None or end is None or g.name.strip().casefold() != name:
-                    continue
-                if g.doors and e.door_id not in {d.door_id for d in g.doors}:
-                    continue
-                if start - ARRIVAL_SLACK <= at <= end + ARRIVAL_SLACK:
-                    candidates.append(g)
-            if len(candidates) != 1:
-                if len(candidates) > 1:
-                    _LOGGER.debug("Code unlock by %s matches several guests; no arrival sent", e.user_name)
+            if g.doors and e.door_id not in {d.door_id for d in g.doors}:
                 continue
-            match = candidates[0]
-            if match.visit_id in self._arrived:
+            if start - ARRIVAL_SLACK <= at <= end + ARRIVAL_SLACK:
+                candidates.append(g)
+        if len(candidates) > 1:
+            _LOGGER.debug("Code unlock by %s matches several guests; no arrival sent", e.user_name)
+        return candidates[0] if len(candidates) == 1 else None
+
+    def _guest_arrivals(self, events: list[DoorEvent], doors: dict[str, Door]) -> None:
+        """Fire EVENT_GUEST_ARRIVED the first time a guest's code is used."""
+        changed = False
+        for e in events if self.guests else []:
+            if not (e.success and e.action == "unlock" and e.method == "code"):
+                continue
+            match = self._match_guest(e)
+            if match is None or match.visit_id in self._arrived:
                 continue
             self._arrived[match.visit_id] = match.valid_to
             changed = True
@@ -273,9 +288,11 @@ class WeAccessCoordinator(DataUpdateCoordinator[dict[str, Door]]):
                     "method": e.method,
                     "success": e.success,
                     "user_name": e.user_name,
+                    "guest_id": e.guest_id,
                     "at": e.at,
                 },
             )
+        self._forget_unlocked_states(events, doors)
         self._guest_arrivals(fresh, doors)
         return doors
 
@@ -314,8 +331,15 @@ def _install_blueprints(source: Path, target_root: Path) -> None:
     """Copy the bundled blueprints into the config folder.
 
     A file is written when missing, or replaced when it still carries our
-    marker line; remove the marker to keep your own edits.
+    marker line; remove the marker to keep your own edits. Marked files
+    no longer bundled are removed.
     """
+    bundled = {p.relative_to(source) for p in source.rglob("*.yaml")}
+    # Remove our own files that a newer version no longer ships.
+    for folder in (target_root / "automation" / DOMAIN, target_root / "script" / DOMAIN):
+        for old in folder.glob("*.yaml") if folder.is_dir() else []:
+            if old.relative_to(target_root) not in bundled and old.read_text(encoding="utf-8").startswith(BLUEPRINT_MARKER):
+                old.unlink()
     for src in source.rglob("*.yaml"):
         dst = target_root / src.relative_to(source)
         new = src.read_text(encoding="utf-8")

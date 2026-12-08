@@ -7,9 +7,11 @@ replace partner keys with OAuth2 and add a state endpoint.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from typing import Any
 
 from urllib.parse import quote
+import time
 
 import aiohttp
 
@@ -82,6 +84,14 @@ class DoorEvent:
     method: str
     success: bool
     user_name: str | None
+    # The guest access (visitId) behind a PIN, when the API knows it exactly.
+    guest_id: str | None = None
+
+
+# Asking a lock for its state goes over the gateway and wakes the lock, which
+# costs battery. So the status (state, battery, gateway) is fetched at most
+# this often per door, and right after a command from Home Assistant.
+STATUS_INTERVAL_SECONDS = 15 * 60
 
 
 class WeAccessApi:
@@ -102,6 +112,26 @@ class WeAccessApi:
             "x-profile-id": site_id,
             "Accept": "application/json",
         }
+        # door id -> (monotonic time of the last attempt, wall-clock ISO time of
+        # the last successful fetch, last status body). A failed attempt counts
+        # too, so an outage does not make every update wake the lock.
+        self._status_cache: dict[str, tuple[float, str | None, dict[str, Any] | None]] = {}
+
+    def refresh_status_soon(self, door_id: str) -> None:
+        """Fetch this door's status on the next update (after a command)."""
+        self._status_cache.pop(door_id, None)
+
+    def forget_lock_state(self, door_id: str) -> None:
+        """The door was unlocked after the last status; its state is unknown now."""
+        cached = self._status_cache.get(door_id)
+        if cached is not None and cached[2] is not None:
+            body = dict(cached[2])
+            body["lockState"] = "unknown"
+            self._status_cache[door_id] = (cached[0], cached[1], body)
+
+    def status_fetched_at(self, door_id: str) -> str | None:
+        cached = self._status_cache.get(door_id)
+        return cached[1] if cached else None
 
     async def _request(self, method: str, path: str, json: dict[str, Any] | None = None) -> Any:
         url = f"{self._base}/we-access/partner/{self._site}{path}"
@@ -180,7 +210,19 @@ class WeAccessApi:
         door.passage_windows = len(door.passage_window_list)
 
     async def _fill_status(self, door: Door) -> None:
-        st = await self._optional(f"/door/{door.door_id}/status")
+        cached = self._status_cache.get(door.door_id)
+        if cached is not None and time.monotonic() - cached[0] < STATUS_INTERVAL_SECONDS:
+            st = cached[2]
+        else:
+            fetched_at = datetime.now(timezone.utc).isoformat()
+            fresh = await self._optional(f"/door/{door.door_id}/status")
+            if fresh is None:
+                # Keep the last known values; try again after the interval.
+                st = cached[2] if cached else None
+                self._status_cache[door.door_id] = (time.monotonic(), cached[1] if cached else None, st)
+            else:
+                st = fresh
+                self._status_cache[door.door_id] = (time.monotonic(), fetched_at, st)
         if st is None:
             return
         door.status_supported = True
@@ -188,8 +230,10 @@ class WeAccessApi:
         door.battery_percent = battery if isinstance(battery, int) else None
         gw = st.get("gatewayOnline")
         door.gateway_online = gw if isinstance(gw, bool) else None
-        state = st.get("lockState")
-        door.lock_state = state if state in ("locked", "unlocked") else "unknown"
+        # Only "locked" is trusted. "unlocked" is often the cloud's echo of the
+        # last unlock, also after the door locked itself again, so it is shown
+        # as unknown (same rule as the WeAccess app).
+        door.lock_state = "locked" if st.get("lockState") == "locked" else "unknown"
         open_ = st.get("doorOpen")
         door.door_open = open_ if isinstance(open_, bool) else None
         door.status_updated_at = st.get("updatedAt")
@@ -229,6 +273,7 @@ class WeAccessApi:
                     method=str(e.get("method") or "other"),
                     success=bool(e.get("success", True)),
                     user_name=e.get("userName") if isinstance(e.get("userName"), str) else None,
+                    guest_id=str(e["guestId"]) if e.get("guestId") else None,
                 )
             )
         latest = data.get("latestAt")

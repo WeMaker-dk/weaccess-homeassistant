@@ -64,6 +64,8 @@ class WeAccessLock(WeAccessDoorEntity, LockEntity):
         except WeAccessError as err:
             # Surface the failure; never retry an unlock automatically.
             raise api_error(action, err) from err
+        # Ask the lock for its state on the refresh below, not 15 min later.
+        self.coordinator.api.refresh_status_soon(self._door_id)
         # Accepted only means queued; the reported state follows on the next
         # refresh (auto-lock may already have relocked by then).
         await self.coordinator.async_request_refresh()
