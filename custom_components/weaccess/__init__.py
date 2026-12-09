@@ -361,6 +361,8 @@ class WeAccessCoordinator(DataUpdateCoordinator[dict[str, Door]]):
                     "method": e.method,
                     "success": e.success,
                     "user_name": e.user_name,
+                    "credential": e.credential,
+                    "credential_hint": e.credential_hint,
                     "guest_id": e.guest_id,
                     "at": e.at,
                 },

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.1 (2026-12-09)
+
+- App account: Activity now says who or what was used. `user_name` is the name of the code, key fob, fingerprint or app key as named in the WeAccess app. New attributes `credential` (pin, card, fingerprint, ...) and `credential_hint` (for example "··42" for a code without a name). The full code is never shown. Also on the `weaccess_event` bus event.
+
 ## 0.7.0 (2026-12-09)
 
 - **Keep unlocked until** (every sign-in, also app accounts): a **Keep unlocked** button and a **Keep unlocked until** time per lock (default 16:00), and the service `weaccess.keep_unlocked_until`. Auto-lock is turned off, the door is unlocked once, and at the time it is locked and auto-lock is set back. Pressing Lock ends it early. Saved across restarts; only locking is ever tried again, and a notification says so if the door could not be locked.

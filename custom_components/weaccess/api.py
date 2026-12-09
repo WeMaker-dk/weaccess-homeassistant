@@ -120,6 +120,10 @@ class DoorEvent:
     user_name: str | None
     # The guest access (visitId) behind a PIN, when the API knows it exactly.
     guest_id: str | None = None
+    # App account: kind of credential (pin, card, fingerprint, ...) and, when
+    # it has no name, a masked hint such as "··42". Never the full code.
+    credential: str | None = None
+    credential_hint: str | None = None
 
 
 # Asking a lock for its state goes over the gateway and wakes the lock, which
@@ -366,6 +370,8 @@ class WeAccessApi:
                     success=bool(e.get("success", True)),
                     user_name=e.get("userName") if isinstance(e.get("userName"), str) else None,
                     guest_id=str(e["guestId"]) if e.get("guestId") else None,
+                    credential=e.get("credential") if isinstance(e.get("credential"), str) else None,
+                    credential_hint=e.get("credentialHint") if isinstance(e.get("credentialHint"), str) else None,
                 )
             )
         latest = data.get("latestAt")

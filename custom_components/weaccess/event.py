@@ -35,7 +35,15 @@ class WeAccessDoorActivity(WeAccessDoorEntity, EventEntity):
                 continue
             self._trigger_event(
                 event_type(e.action, e.success),
-                {"method": e.method, "success": e.success, "user_name": e.user_name, "guest_id": e.guest_id, "at": e.at},
+                {
+                    "method": e.method,
+                    "success": e.success,
+                    "user_name": e.user_name,
+                    "guest_id": e.guest_id,
+                    "credential": e.credential,
+                    "credential_hint": e.credential_hint,
+                    "at": e.at,
+                },
             )
             # One state write per event, so automations see every event.
             self.async_write_ha_state()
