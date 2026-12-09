@@ -3,6 +3,13 @@
     "step": {
       "user": {
         "title": "Forbind WeAccess",
+        "menu_options": {
+          "account": "WeAccess-konto (appen)",
+          "partner": "Erhverv / partner (partnernøgle)"
+        }
+      },
+      "partner": {
+        "title": "Erhverv / partner",
         "data": {
           "site_id": "Site ID",
           "partner_key": "Partner key",
@@ -12,20 +19,38 @@
       },
       "reauth_confirm": {
         "title": "Log ind på WeAccess igen",
-        "description": "WeAccess godtager ikke længere de gemte nøgler til {site}. Indtast nye nøgler.",
+        "description": "WeAccess afviser de gemte nøgler for {site}. Skriv nye nøgler.",
         "data": {
           "partner_key": "Partner key",
           "api_key": "API key"
         }
+      },
+      "reauth_account": {
+        "title": "Log ind på WeAccess igen",
+        "description": "Login for {site} er ikke længere gyldigt (fx fjernet på weaccess.net/connect). Log ind med den samme WeAccess-konto igen."
       }
     },
     "error": {
-      "invalid_auth": "Forkerte oplysninger",
-      "cannot_connect": "Kunne ikke nå WeAccess"
+      "invalid_auth": "Ugyldige oplysninger",
+      "cannot_connect": "Kunne ikke få forbindelse til WeAccess"
     },
     "abort": {
-      "already_configured": "Dette site er allerede tilføjet",
-      "reauth_successful": "Logget ind igen"
+      "already_configured": "Kontoen eller stedet er allerede tilføjet",
+      "reauth_successful": "Logget ind igen",
+      "wrong_account": "Det er en anden WeAccess-konto. Log ind med den konto, som denne forbindelse hører til.",
+      "invalid_auth": "Ugyldige oplysninger",
+      "cannot_connect": "Kunne ikke få forbindelse til WeAccess",
+      "oauth_error": "WeAccess sendte et ugyldigt svar. Prøv igen.",
+      "oauth_failed": "Login kunne ikke gennemføres. Prøv igen.",
+      "oauth_timeout": "WeAccess svarede ikke i tide. Prøv igen.",
+      "oauth_unauthorized": "WeAccess afviste login.",
+      "authorize_url_timeout": "Login kunne ikke startes i tide. Prøv igen.",
+      "no_url_available": "Home Assistant har ingen adresse at vende tilbage til. Se {docs_url}.",
+      "missing_configuration": "WeAccess-login findes ikke i denne installation.",
+      "user_rejected_authorize": "Forbindelsen blev ikke godkendt."
+    },
+    "create_entry": {
+      "default": "Forbundet til WeAccess"
     }
   },
   "entity": {

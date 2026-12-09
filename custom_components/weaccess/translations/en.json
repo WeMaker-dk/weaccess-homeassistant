@@ -3,6 +3,13 @@
     "step": {
       "user": {
         "title": "Connect WeAccess",
+        "menu_options": {
+          "account": "WeAccess account (the app)",
+          "partner": "Business / partner (partner key)"
+        }
+      },
+      "partner": {
+        "title": "Business / partner",
         "data": {
           "site_id": "Site ID",
           "partner_key": "Partner key",
@@ -17,6 +24,10 @@
           "partner_key": "Partner key",
           "api_key": "API key"
         }
+      },
+      "reauth_account": {
+        "title": "Sign in to WeAccess again",
+        "description": "The sign-in for {site} is no longer valid (for example removed at weaccess.net/connect). Sign in with the same WeAccess account again."
       }
     },
     "error": {
@@ -24,8 +35,22 @@
       "cannot_connect": "Could not reach WeAccess"
     },
     "abort": {
-      "already_configured": "This site is already added",
-      "reauth_successful": "Signed in again"
+      "already_configured": "This account or site is already added",
+      "reauth_successful": "Signed in again",
+      "wrong_account": "That is a different WeAccess account. Sign in with the account this entry belongs to.",
+      "invalid_auth": "Invalid credentials",
+      "cannot_connect": "Could not reach WeAccess",
+      "oauth_error": "WeAccess sent an invalid answer. Try again.",
+      "oauth_failed": "The sign-in could not be completed. Try again.",
+      "oauth_timeout": "WeAccess did not answer in time. Try again.",
+      "oauth_unauthorized": "WeAccess refused the sign-in.",
+      "authorize_url_timeout": "Could not start the sign-in in time. Try again.",
+      "no_url_available": "Home Assistant has no URL to return to. See {docs_url}.",
+      "missing_configuration": "The WeAccess sign-in is not available in this installation.",
+      "user_rejected_authorize": "The connection was not approved."
+    },
+    "create_entry": {
+      "default": "Connected to WeAccess"
     }
   },
   "entity": {

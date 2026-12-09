@@ -3,6 +3,13 @@
     "step": {
       "user": {
         "title": "Anslut WeAccess",
+        "menu_options": {
+          "account": "WeAccess-konto (appen)",
+          "partner": "Företag / partner (partnernyckel)"
+        }
+      },
+      "partner": {
+        "title": "Företag / partner",
         "data": {
           "site_id": "Site-ID",
           "partner_key": "Partnernyckel",
@@ -12,20 +19,38 @@
       },
       "reauth_confirm": {
         "title": "Logga in på WeAccess igen",
-        "description": "WeAccess godkänner inte längre de sparade nycklarna för {site}. Ange nya nycklar.",
+        "description": "WeAccess godtar inte längre de sparade nycklarna för {site}. Ange nya nycklar.",
         "data": {
           "partner_key": "Partnernyckel",
           "api_key": "API-nyckel"
         }
+      },
+      "reauth_account": {
+        "title": "Logga in på WeAccess igen",
+        "description": "Inloggningen för {site} gäller inte längre (till exempel borttagen på weaccess.net/connect). Logga in med samma WeAccess-konto igen."
       }
     },
     "error": {
-      "invalid_auth": "Felaktiga uppgifter",
+      "invalid_auth": "Ogiltiga uppgifter",
       "cannot_connect": "Kunde inte nå WeAccess"
     },
     "abort": {
-      "already_configured": "Den här platsen är redan tillagd",
-      "reauth_successful": "Inloggad igen"
+      "already_configured": "Kontot eller platsen är redan tillagd",
+      "reauth_successful": "Inloggad igen",
+      "wrong_account": "Det är ett annat WeAccess-konto. Logga in med kontot som den här anslutningen hör till.",
+      "invalid_auth": "Ogiltiga uppgifter",
+      "cannot_connect": "Kunde inte nå WeAccess",
+      "oauth_error": "WeAccess skickade ett ogiltigt svar. Försök igen.",
+      "oauth_failed": "Inloggningen kunde inte slutföras. Försök igen.",
+      "oauth_timeout": "WeAccess svarade inte i tid. Försök igen.",
+      "oauth_unauthorized": "WeAccess nekade inloggningen.",
+      "authorize_url_timeout": "Inloggningen kunde inte startas i tid. Försök igen.",
+      "no_url_available": "Home Assistant har ingen adress att återvända till. Se {docs_url}.",
+      "missing_configuration": "WeAccess-inloggning finns inte i den här installationen.",
+      "user_rejected_authorize": "Anslutningen godkändes inte."
+    },
+    "create_entry": {
+      "default": "Ansluten till WeAccess"
     }
   },
   "entity": {

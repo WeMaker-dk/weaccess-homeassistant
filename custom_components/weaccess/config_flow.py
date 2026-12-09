@@ -1,9 +1,14 @@
-"""Config flow for WeAccess (prototype: partner key; phase 1 = OAuth2)."""
+"""Config flow for WeAccess.
+
+Two ways in: a WeAccess app account (OAuth2 + PKCE, the default) or a
+business partner key ("Erhverv / partner").
+"""
 
 from __future__ import annotations
 
 import hashlib
 import hmac
+import logging
 import re
 import secrets
 from collections.abc import Mapping
@@ -11,14 +16,19 @@ from typing import Any
 
 import voluptuous as vol
 
-from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
+from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntry, ConfigFlowResult, OptionsFlow
 from homeassistant.core import callback
-from homeassistant.helpers import selector
+from homeassistant.helpers import config_entry_oauth2_flow, selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import WeAccessApi, WeAccessAuthError, WeAccessError
+from .oauth import async_ensure_implementation
 from .const import (
+    AUTH_ACCOUNT,
+    AUTH_PARTNER,
     CODE_PATTERN,
+    CONF_ACCOUNT_ID,
+    CONF_AUTH_MODE,
     CONF_API_KEY,
     CONF_BASE_URL,
     CONF_PARTNER_KEY,
@@ -56,8 +66,23 @@ def code_matches(code: str | None, options: dict[str, Any]) -> bool:
     return hmac.compare_digest(hash_code(code, salt), stored)
 
 
-class WeAccessConfigFlow(ConfigFlow, domain=DOMAIN):
+class _StaticToken:
+    """Just enough of an OAuth2Session to call the API once with a fresh token."""
+
+    def __init__(self, access_token: str) -> None:
+        self.token = {"access_token": access_token}
+
+    async def async_ensure_token_valid(self) -> None:
+        return None
+
+
+class WeAccessConfigFlow(config_entry_oauth2_flow.AbstractOAuth2FlowHandler, domain=DOMAIN):
+    DOMAIN = DOMAIN
     VERSION = 1
+
+    @property
+    def logger(self) -> logging.Logger:
+        return logging.getLogger(__name__)
 
     @staticmethod
     @callback
@@ -65,6 +90,34 @@ class WeAccessConfigFlow(ConfigFlow, domain=DOMAIN):
         return WeAccessOptionsFlow()
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return self.async_show_menu(step_id="user", menu_options=["account", "partner"])
+
+    async def async_step_account(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Sign in with a WeAccess app account at weaccess.net/connect."""
+        await async_ensure_implementation(self.hass)
+        return await self.async_step_pick_implementation()
+
+    async def async_oauth_create_entry(self, data: dict[str, Any]) -> ConfigFlowResult:
+        api = WeAccessApi(
+            async_get_clientsession(self.hass),
+            DEFAULT_BASE_URL,
+            oauth=_StaticToken(data["token"]["access_token"]),  # type: ignore[arg-type]
+        )
+        try:
+            account_id, email = await api.account()
+        except WeAccessAuthError:
+            return self.async_abort(reason="invalid_auth")
+        except WeAccessError:
+            return self.async_abort(reason="cannot_connect")
+        await self.async_set_unique_id(f"account_{account_id}")
+        entry_data = {**data, CONF_AUTH_MODE: AUTH_ACCOUNT, CONF_ACCOUNT_ID: account_id}
+        if self.source == SOURCE_REAUTH:
+            self._abort_if_unique_id_mismatch(reason="wrong_account")
+            return self.async_update_reload_and_abort(self._get_reauth_entry(), data=entry_data)
+        self._abort_if_unique_id_configured()
+        return self.async_create_entry(title=f"WeAccess {email}", data=entry_data)
+
+    async def async_step_partner(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
             data = {k: str(v).strip() for k, v in user_input.items()}
@@ -85,12 +138,24 @@ class WeAccessConfigFlow(ConfigFlow, domain=DOMAIN):
             except WeAccessError:
                 errors["base"] = "cannot_connect"
             else:
-                return self.async_create_entry(title=f"WeAccess {title}", data=data)
-        return self.async_show_form(step_id="user", data_schema=SCHEMA, errors=errors)
+                return self.async_create_entry(title=f"WeAccess {title}", data={**data, CONF_AUTH_MODE: AUTH_PARTNER})
+        return self.async_show_form(step_id="partner", data_schema=SCHEMA, errors=errors)
 
     async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
-        """The stored keys were rejected; ask for new ones."""
+        """The sign-in or the stored keys were rejected; ask again."""
+        if entry_data.get(CONF_AUTH_MODE) == AUTH_ACCOUNT:
+            return await self.async_step_reauth_account()
         return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_account(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """App account: confirm, then sign in again at weaccess.net/connect."""
+        if user_input is None:
+            return self.async_show_form(
+                step_id="reauth_account",
+                description_placeholders={"site": self._get_reauth_entry().title},
+            )
+        await async_ensure_implementation(self.hass)
+        return await self.async_step_pick_implementation()
 
     async def async_step_reauth_confirm(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         entry = self._get_reauth_entry()

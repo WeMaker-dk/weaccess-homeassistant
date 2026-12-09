@@ -15,7 +15,7 @@ from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import ATTR_ENTITY_ID, Platform
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
 from homeassistant.exceptions import ConfigEntryAuthFailed
-from homeassistant.helpers import config_validation as cv, entity_registry as er
+from homeassistant.helpers import config_entry_oauth2_flow, config_validation as cv, entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
@@ -24,7 +24,11 @@ from homeassistant.util import dt as dt_util
 
 from .api import Door, DoorEvent, GuestAccess, PassageDay, WeAccessApi, WeAccessAuthError, WeAccessError
 from .errors import api_error, invalid
+from .oauth import async_ensure_implementation
 from .const import (
+    AUTH_ACCOUNT,
+    CONF_ACCOUNT_ID,
+    CONF_AUTH_MODE,
     CONF_API_KEY,
     CONF_BASE_URL,
     CONF_PARTNER_KEY,
@@ -354,6 +358,8 @@ def _install_blueprints(source: Path, target_root: Path) -> None:
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    # Built-in sign-in with a WeAccess app account (no credentials to enter).
+    await async_ensure_implementation(hass)
     try:
         await hass.async_add_executor_job(
             _install_blueprints, Path(__file__).parent / "blueprints", Path(hass.config.path("blueprints"))
@@ -506,13 +512,22 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: WeAccessConfigEntry) -> bool:
-    api = WeAccessApi(
-        async_get_clientsession(hass),
-        entry.data.get(CONF_BASE_URL, DEFAULT_BASE_URL),
-        entry.data[CONF_PARTNER_KEY],
-        entry.data[CONF_API_KEY],
-        entry.data[CONF_SITE_ID],
-    )
+    if entry.data.get(CONF_AUTH_MODE) == AUTH_ACCOUNT:
+        implementation = await config_entry_oauth2_flow.async_get_config_entry_implementation(hass, entry)
+        api = WeAccessApi(
+            async_get_clientsession(hass),
+            DEFAULT_BASE_URL,
+            site_id=f"account_{entry.data[CONF_ACCOUNT_ID]}",
+            oauth=config_entry_oauth2_flow.OAuth2Session(hass, entry, implementation),
+        )
+    else:
+        api = WeAccessApi(
+            async_get_clientsession(hass),
+            entry.data.get(CONF_BASE_URL, DEFAULT_BASE_URL),
+            entry.data[CONF_PARTNER_KEY],
+            entry.data[CONF_API_KEY],
+            entry.data[CONF_SITE_ID],
+        )
     coordinator = WeAccessCoordinator(hass, entry, api)
     await coordinator.async_load_arrived()
     await coordinator.async_config_entry_first_refresh()

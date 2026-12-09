@@ -1,7 +1,13 @@
-"""Minimal WeAccess API client (prototype, partner API).
+"""WeAccess API client.
 
-Talks only to the WeAccess API, never to the lock vendor. Phase 1 will
-replace partner keys with OAuth2 and add a state endpoint.
+Two ways in, same entities:
+  * partner: a business site, signed in with partner key + API key
+    (/we-access/partner/{site}/...)
+  * account: a WeAccess app account, signed in with OAuth2
+    (/we-access/integration/v1/...). Only the account's own locks; no
+    guest accesses or passage schedules yet.
+
+Talks only to the WeAccess API, never to the lock vendor.
 """
 
 from __future__ import annotations
@@ -14,6 +20,15 @@ from urllib.parse import quote
 import time
 
 import aiohttp
+
+try:  # Home Assistant 2025.x+: token refresh failures are mapped.
+    from homeassistant.exceptions import OAuth2TokenRequestReauthError
+except ImportError:  # pragma: no cover - older Home Assistant
+    class OAuth2TokenRequestReauthError(Exception):  # type: ignore[no-redef]
+        """Placeholder; never raised."""
+
+from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers.config_entry_oauth2_flow import OAuth2Session
 
 
 class WeAccessError(Exception):
@@ -99,19 +114,25 @@ class WeAccessApi:
         self,
         session: aiohttp.ClientSession,
         base_url: str,
-        partner_key: str,
-        api_key: str,
-        site_id: str,
+        partner_key: str = "",
+        api_key: str = "",
+        site_id: str = "",
+        oauth: OAuth2Session | None = None,
     ) -> None:
         self._session = session
         self._base = base_url.rstrip("/")
         self._site = site_id
-        self._headers = {
-            "x-partner-key": partner_key,
-            "x-api-key": api_key,
-            "x-profile-id": site_id,
-            "Accept": "application/json",
-        }
+        self._oauth = oauth
+        self._headers = (
+            {"Accept": "application/json"}
+            if oauth is not None
+            else {
+                "x-partner-key": partner_key,
+                "x-api-key": api_key,
+                "x-profile-id": site_id,
+                "Accept": "application/json",
+            }
+        )
         # door id -> (monotonic time of the last attempt, wall-clock ISO time of
         # the last successful fetch, last status body). A failed attempt counts
         # too, so an outage does not make every update wake the lock.
@@ -133,13 +154,43 @@ class WeAccessApi:
         cached = self._status_cache.get(door_id)
         return cached[1] if cached else None
 
+    @property
+    def account_mode(self) -> bool:
+        """Signed in with a WeAccess app account (OAuth2)."""
+        return self._oauth is not None
+
+    async def _auth_headers(self) -> dict[str, str]:
+        if self._oauth is None:
+            return self._headers
+        try:
+            await self._oauth.async_ensure_token_valid()
+        except (ConfigEntryAuthFailed, OAuth2TokenRequestReauthError) as err:
+            # The sign-in was revoked or has expired: ask for a new one.
+            raise WeAccessAuthError("Sign-in no longer valid") from err
+        except aiohttp.ClientResponseError as err:
+            # Older Home Assistant: the raw token-endpoint answer. WeAccess
+            # answers a refresh with 400 only for invalid_grant (revoked,
+            # expired, reused) and 401 for an unknown client; limits are 429.
+            if err.status in (400, 401):
+                raise WeAccessAuthError("Sign-in no longer valid") from err
+            raise WeAccessError("Could not renew the sign-in", transient=True) from err
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise WeAccessError("Could not renew the sign-in", transient=True) from err
+        except Exception as err:  # noqa: BLE001 - other token errors: try again later, keep the sign-in
+            raise WeAccessError("Could not renew the sign-in", transient=True) from err
+        return {**self._headers, "Authorization": f"Bearer {self._oauth.token['access_token']}"}
+
     async def _request(self, method: str, path: str, json: dict[str, Any] | None = None) -> Any:
-        url = f"{self._base}/we-access/partner/{self._site}{path}"
+        if self._oauth is not None:
+            url = f"{self._base}/we-access/integration/v1{path}"
+        else:
+            url = f"{self._base}/we-access/partner/{self._site}{path}"
+        headers = await self._auth_headers()
         try:
             async with self._session.request(
-                method, url, headers=self._headers, json=json, timeout=aiohttp.ClientTimeout(total=20)
+                method, url, headers=headers, json=json, timeout=aiohttp.ClientTimeout(total=20)
             ) as resp:
-                if resp.status in (401, 403):
+                if resp.status == 401 or (resp.status == 403 and self._oauth is None):
                     raise WeAccessAuthError(f"HTTP {resp.status}")
                 if resp.status == 404:
                     raise WeAccessNotFoundError("HTTP 404")
@@ -148,7 +199,7 @@ class WeAccessApi:
                 except ValueError:
                     data = None
                 if resp.status >= 400:
-                    msg = data.get("error") if isinstance(data, dict) else None
+                    msg = (data.get("error") or data.get("result")) if isinstance(data, dict) else None
                     raise WeAccessError(msg or f"HTTP {resp.status}", transient=resp.status in (429, 502, 503, 504))
                 if data is None:
                     # 2xx without a body: the call went through; do not report
@@ -167,6 +218,15 @@ class WeAccessApi:
     async def site_name(self) -> str:
         data = await self._request("GET", "/doors")
         return str(data.get("siteName") or self._site)
+
+    async def account(self) -> tuple[str, str]:
+        """(stable account id, e-mail) of the signed-in app account."""
+        data = await self._request("GET", "/account")
+        account_id = data.get("accountId")
+        if not isinstance(account_id, str) or not account_id:
+            raise WeAccessError("Unexpected response from WeAccess")
+        email = data.get("email")
+        return account_id, email if isinstance(email, str) else account_id
 
     async def doors(self) -> dict[str, Door]:
         data = await self._request("GET", "/doors")
@@ -200,6 +260,8 @@ class WeAccessApi:
             door.auto_lock_seconds = al.get("autoLockSeconds")
 
     async def _fill_passage(self, door: Door) -> None:
+        if self.account_mode:
+            return  # not offered for app accounts yet
         pm = await self._optional(f"/door/{door.door_id}/passage-mode")
         if pm is None:
             return
@@ -293,6 +355,8 @@ class WeAccessApi:
 
     async def guest_accesses(self, include_ended: bool = False) -> list[GuestAccess] | None:
         """Guest accesses on the site; None if the API does not offer the list yet."""
+        if self.account_mode:
+            return None  # not offered for app accounts yet
         path = f"/visits?limit=200&includeEnded={'true' if include_ended else 'false'}"
         try:
             data = await self._request("GET", path)
@@ -328,6 +392,8 @@ class WeAccessApi:
 
     async def passage_days(self, door_id: str, date_from: str, date_to: str) -> tuple[str | None, list[PassageDay]]:
         """Open passage days (local times) for a door, with the schedule's time zone."""
+        if self.account_mode:
+            return None, []
         data = await self._request(
             "GET", f"/door/{door_id}/passage-mode/schedule?from={quote(date_from)}&to={quote(date_to)}"
         )
@@ -358,10 +424,31 @@ class WeAccessApi:
         await self._request("DELETE", f"/visit/{quote(visit_id, safe="")}")
 
     async def command(self, door_id: str, action: str) -> None:
-        """Queue lock/unlock. Raises if nothing was queued (never retried here)."""
-        data = await self._request("POST", f"/door/{door_id}/{action}")
-        if not data.get("accepted"):
-            raise WeAccessError(f"{action} was not accepted")
+        """Lock/unlock. Never retried here. Raises unless it went through.
+
+        partner: the command is queued (accepted).
+        account: one call through the gateway; the answer is confirmed,
+        refused, busy or unknown. Unknown is transient: the door may have
+        opened, so it must be checked before trying again.
+        """
+        try:
+            data = await self._request("POST", f"/door/{door_id}/{action}")
+        except WeAccessError as err:
+            if self.account_mode and str(err) in ("busy", "no_gateway"):
+                raise WeAccessError(str(err), transient=str(err) == "busy") from err
+            raise
+        if not self.account_mode:
+            if not data.get("accepted"):
+                raise WeAccessError(f"{action} was not accepted")
+            return
+        result = data.get("result")
+        if result == "confirmed":
+            return
+        if result == "refused":
+            raise WeAccessError(f"{action} was refused by the lock")
+        if result == "busy":
+            raise WeAccessError("The lock is busy", transient=True)
+        raise WeAccessError("No answer from the lock in time", transient=True)
 
     async def set_auto_lock(self, door_id: str, seconds: int) -> None:
         await self._request("PUT", f"/door/{door_id}/auto-lock", json={"seconds": seconds})

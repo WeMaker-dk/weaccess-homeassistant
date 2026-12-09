@@ -20,3 +20,15 @@ CODE_PATTERN = r"^[0-9]{4,8}$"
 
 # Fired once per guest access, the first time its code opens a door.
 EVENT_GUEST_ARRIVED = f"{DOMAIN}_guest_arrived"
+
+# Sign-in mode of a config entry. Entries made before 0.6 have no mode: partner.
+CONF_AUTH_MODE = "auth_mode"
+AUTH_PARTNER = "partner"
+AUTH_ACCOUNT = "account"
+CONF_ACCOUNT_ID = "account_id"
+
+# WeAccess app account sign-in (OAuth2 + PKCE, public client).
+OAUTH_CLIENT_ID = "home-assistant"
+OAUTH_AUTHORIZE_URL = "https://weaccess.net/connect"
+OAUTH_TOKEN_URL = f"{DEFAULT_BASE_URL}/we-access/integration/oauth/token"
+OAUTH_SCOPES = "locks.read locks.control"
