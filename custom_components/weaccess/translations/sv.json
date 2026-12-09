@@ -295,6 +295,12 @@
     },
     "wrong_code": {
       "message": "Fel eller saknad kod. Dörren låstes inte upp."
+    },
+    "unlock_not_sent": {
+      "message": "Låset är upptaget, så inget skickades. Försök igen om en stund."
+    },
+    "lock_not_sent": {
+      "message": "Låset är upptaget, så inget skickades. Försök igen om en stund."
     }
   }
 }

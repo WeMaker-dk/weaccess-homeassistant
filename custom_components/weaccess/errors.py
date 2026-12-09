@@ -9,8 +9,9 @@ from .const import DOMAIN
 
 
 def api_error(action: str, err: WeAccessError, **placeholders: str) -> HomeAssistantError:
-    """<action>_busy when WeAccess or the lock did not answer, else <action>_failed."""
-    kind = "busy" if err.transient else "failed"
+    """<action>_not_sent when the lock was busy (nothing sent), <action>_busy when
+    WeAccess or the lock did not answer (outcome unknown), else <action>_failed."""
+    kind = "not_sent" if err.not_sent and action in ("unlock", "lock") else "busy" if err.transient else "failed"
     return HomeAssistantError(
         translation_domain=DOMAIN,
         translation_key=f"{action}_{kind}",

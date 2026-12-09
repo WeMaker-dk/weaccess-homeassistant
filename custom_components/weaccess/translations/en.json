@@ -295,6 +295,12 @@
     },
     "wrong_code": {
       "message": "Wrong or missing code. The door was not unlocked."
+    },
+    "unlock_not_sent": {
+      "message": "The lock is busy, so nothing was sent. Try again in a moment."
+    },
+    "lock_not_sent": {
+      "message": "The lock is busy, so nothing was sent. Try again in a moment."
     }
   }
 }

@@ -295,6 +295,12 @@
     },
     "wrong_code": {
       "message": "Forkert eller manglende kode. Døren blev ikke låst op."
+    },
+    "unlock_not_sent": {
+      "message": "Låsen er optaget, så intet blev sendt. Prøv igen om lidt."
+    },
+    "lock_not_sent": {
+      "message": "Låsen er optaget, så intet blev sendt. Prøv igen om lidt."
     }
   }
 }

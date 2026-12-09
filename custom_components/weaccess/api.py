@@ -35,9 +35,11 @@ class WeAccessError(Exception):
     """Generic API error. transient: WeAccess, the gateway or the lock did not
     answer in time (worth trying again later), as opposed to a refusal."""
 
-    def __init__(self, message: str, transient: bool = False) -> None:
+    def __init__(self, message: str, transient: bool = False, not_sent: bool = False) -> None:
         super().__init__(message)
         self.transient = transient
+        # Known NOT to have reached the lock (it was busy): safe to try again.
+        self.not_sent = not_sent
 
 
 class WeAccessAuthError(WeAccessError):
@@ -434,8 +436,8 @@ class WeAccessApi:
         try:
             data = await self._request("POST", f"/door/{door_id}/{action}")
         except WeAccessError as err:
-            if self.account_mode and str(err) in ("busy", "no_gateway"):
-                raise WeAccessError(str(err), transient=str(err) == "busy") from err
+            if self.account_mode and str(err) == "busy":
+                raise WeAccessError("The lock is busy", transient=True, not_sent=True) from err
             raise
         if not self.account_mode:
             if not data.get("accepted"):
@@ -447,7 +449,7 @@ class WeAccessApi:
         if result == "refused":
             raise WeAccessError(f"{action} was refused by the lock")
         if result == "busy":
-            raise WeAccessError("The lock is busy", transient=True)
+            raise WeAccessError("The lock is busy", transient=True, not_sent=True)
         raise WeAccessError("No answer from the lock in time", transient=True)
 
     async def set_auto_lock(self, door_id: str, seconds: int) -> None:
