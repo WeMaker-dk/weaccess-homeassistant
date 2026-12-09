@@ -43,6 +43,15 @@ class WeAccessLock(WeAccessDoorEntity, LockEntity):
         super().__init__(coordinator, door_id)
         self._attr_unique_id = f"{door_id}_lock"
 
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(self.coordinator.unlock_hold.async_add_listener(self.async_write_ha_state))
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        until = self.coordinator.unlock_hold.until(self._door_id)
+        return {"unlocked_until": until.isoformat()} if until else None
+
     @property
     def available(self) -> bool:
         # Without a gateway the lock cannot be reached from here at all.
@@ -99,6 +108,7 @@ class WeAccessLock(WeAccessDoorEntity, LockEntity):
         self._attr_is_unlocking = action == "unlock"
         self._attr_is_locking = action == "lock"
         self.async_write_ha_state()
+        sent_at = self.hass.loop.time()
         try:
             await self.coordinator.api.command(self._door_id, action)
         except WeAccessError as err:
@@ -124,6 +134,9 @@ class WeAccessLock(WeAccessDoorEntity, LockEntity):
         # Locked: the stale "unlocked worry" is over; ask for the state now.
         self._cancel_relock_check()
         self.coordinator.lock_state_hold.pop(self._door_id, None)
+        # A lock that went through ends "Keep unlocked" (auto-lock put back);
+        # started first so a failing refresh cannot skip it.
+        self.coordinator.unlock_hold.async_lock_done(self._door_id, sent_at)
         self.coordinator.api.refresh_status_soon(self._door_id)
         await self.coordinator.async_request_refresh()
 

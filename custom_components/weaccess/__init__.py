@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 import json
 import logging
 from pathlib import Path
@@ -30,8 +30,11 @@ from homeassistant.util import dt as dt_util
 
 from .api import Door, DoorEvent, GuestAccess, PassageDay, WeAccessApi, WeAccessAuthError, WeAccessError
 from .errors import api_error, invalid
+from .hold import UnlockHoldManager, next_occurrence
 from .oauth import async_ensure_implementation
+from .config_flow import code_matches
 from .const import (
+    OPT_REQUIRE_CODE,
     AUTH_ACCOUNT,
     CONF_ACCOUNT_ID,
     CONF_AUTH_MODE,
@@ -57,6 +60,7 @@ PLATFORMS = [
     Platform.NUMBER,
     Platform.SENSOR,
     Platform.SWITCH,
+    Platform.TIME,
 ]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -64,6 +68,7 @@ SERVICE_CREATE_GUEST = "create_guest_access"
 SERVICE_DELETE_GUEST = "delete_guest_access"
 SERVICE_ADD_PASSAGE = "add_passage_time"
 SERVICE_REMOVE_PASSAGE = "remove_passage_time"
+SERVICE_KEEP_UNLOCKED = "keep_unlocked_until"
 WEEKDAY_NUMBERS = {"mon": 1, "tue": 2, "wed": 3, "thu": 4, "fri": 5, "sat": 6, "sun": 7}
 EVENT_BUS_TYPE = f"{DOMAIN}_event"
 EVENT_OVERLAP = timedelta(hours=1)
@@ -111,6 +116,10 @@ class WeAccessCoordinator(DataUpdateCoordinator[dict[str, Door]]):
         # Doors unlocked from Home Assistant: until this time the cloud's
         # "locked" is stale, so this state (unlocked or unknown) is shown.
         self.lock_state_hold: dict[str, tuple[datetime, str]] = {}
+        # "Hold unlocked until" (set in async_setup_entry).
+        self.unlock_hold: UnlockHoldManager
+        # Chosen end time per door (the "Keep unlocked until" time entity).
+        self.keep_unlocked_time: dict[str, time] = {}
         # Door sensor (magnet) per door from its open/closed events: (open, at).
         # Only doors whose lock has a sensor ever get an entry.
         self.door_contact: dict[str, tuple[bool, datetime, int]] = {}
@@ -535,6 +544,37 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         ),
         supports_response=SupportsResponse.OPTIONAL,
     )
+    async def keep_unlocked(call: ServiceCall) -> None:
+        registry = er.async_get(hass)
+        entity_ids: list[str] = call.data[ATTR_ENTITY_ID]
+        if len(entity_ids) != 1:
+            raise invalid("one_lock")
+        reg = registry.async_get(entity_ids[0])
+        if reg is None or reg.platform != DOMAIN or not reg.unique_id.endswith("_lock"):
+            raise invalid("not_weaccess_lock", entity_id=entity_ids[0])
+        entry = hass.config_entries.async_get_entry(reg.config_entry_id or "")
+        if entry is None or entry.state is not ConfigEntryState.LOADED:
+            raise invalid("not_loaded", entity_id=entity_ids[0])
+        code = call.data.get("code")
+        if entry.options.get(OPT_REQUIRE_CODE) and not await hass.async_add_executor_job(
+            code_matches, code, dict(entry.options)
+        ):
+            raise invalid("wrong_code")
+        until = next_occurrence(call.data["until"], dt_util.utcnow())
+        await entry.runtime_data.unlock_hold.async_start(reg.unique_id.removesuffix("_lock"), until)
+
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_KEEP_UNLOCKED,
+        keep_unlocked,
+        schema=vol.Schema(
+            {
+                vol.Required(ATTR_ENTITY_ID): cv.entity_ids,
+                vol.Required("until"): cv.time,
+                vol.Optional("code"): cv.string,
+            }
+        ),
+    )
     hass.services.async_register(
         DOMAIN,
         SERVICE_REMOVE_PASSAGE,
@@ -593,9 +633,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: WeAccessConfigEntry) -> 
             entry.data[CONF_SITE_ID],
         )
     coordinator = WeAccessCoordinator(hass, entry, api)
+    coordinator.unlock_hold = UnlockHoldManager(hass, coordinator, entry.entry_id)
     await coordinator.async_load_arrived()
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
+    # Saved "keep unlocked" plans: read before the lock entities exist, so a
+    # lock pressed right after start still ends its hold.
+    await coordinator.unlock_hold.async_load()
+    entry.async_on_unload(coordinator.unlock_hold.async_unload)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     options_seen = dict(entry.options)
 

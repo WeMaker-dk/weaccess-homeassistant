@@ -14,6 +14,7 @@ Control your WeAccess smart locks from Home Assistant.
 - Lock with separate **Lock** and **Unlock** buttons
 - Battery, low battery and gateway connection
 - Auto-lock time
+- **Keep unlocked** until a time you choose (default 16:00): auto-lock off, unlocked once, locked again at the time
 - **Activity:** unlocks, locks, failed attempts and, for locks with a door sensor, door opened / closed
 - **Door** open/closed sensor for locks with a door sensor (app account)
 - Business / partner only: guest accesses, passage schedule and a calendar

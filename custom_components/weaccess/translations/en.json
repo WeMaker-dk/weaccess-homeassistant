@@ -81,6 +81,9 @@
       },
       "lock": {
         "name": "Lock"
+      },
+      "keep_unlocked": {
+        "name": "Keep unlocked"
       }
     },
     "event": {
@@ -108,6 +111,11 @@
     "sensor": {
       "guest_accesses": {
         "name": "Active guest accesses"
+      }
+    },
+    "time": {
+      "keep_unlocked_until": {
+        "name": "Keep unlocked until"
       }
     }
   },
@@ -189,6 +197,24 @@
         "time_id": {
           "name": "Number",
           "description": "The number after # in the passage schedule list."
+        }
+      }
+    },
+    "keep_unlocked_until": {
+      "name": "Keep unlocked until",
+      "description": "Unlocks the door once and keeps it unlocked until the time (auto-lock is off meanwhile). At the time the door is locked and auto-lock is set back. Pressing Lock ends it early.",
+      "fields": {
+        "entity_id": {
+          "name": "Lock",
+          "description": "The WeAccess lock."
+        },
+        "until": {
+          "name": "Until",
+          "description": "Today at this time, or tomorrow if it has passed (at most 24 hours)."
+        },
+        "code": {
+          "name": "Code",
+          "description": "Only when unlocking needs a code (integration options)."
         }
       }
     }
@@ -329,6 +355,18 @@
     },
     "auto_lock_not_sent": {
       "message": "The lock is busy, so auto-lock was not changed. Try again in a moment."
+    },
+    "hold_time": {
+      "message": "Choose a time at least 1 minute ahead."
+    },
+    "hold_no_gateway": {
+      "message": "The lock has no gateway, so it cannot be kept unlocked from Home Assistant."
+    },
+    "hold_auto_lock_unknown": {
+      "message": "The lock's auto-lock setting is not known yet, so it could not be set back afterwards. Try again in a few minutes."
+    },
+    "hold_busy": {
+      "message": "Auto-lock is still being set back from the last time. Try again in a minute."
     }
   }
 }

@@ -81,6 +81,9 @@
       },
       "lock": {
         "name": "Lås"
+      },
+      "keep_unlocked": {
+        "name": "Håll olåst"
       }
     },
     "event": {
@@ -108,6 +111,11 @@
     "sensor": {
       "guest_accesses": {
         "name": "Aktiva gäståtkomster"
+      }
+    },
+    "time": {
+      "keep_unlocked_until": {
+        "name": "Håll olåst till"
       }
     }
   },
@@ -189,6 +197,24 @@
         "time_id": {
           "name": "Nummer",
           "description": "Talet efter # i passageschemats lista."
+        }
+      }
+    },
+    "keep_unlocked_until": {
+      "name": "Håll olåst till",
+      "description": "Låser upp dörren en gång och håller den olåst till tiden (autolås är avstängt under tiden). Vid tiden låses dörren och autolås återställs. Tryck Lås för att avsluta i förtid.",
+      "fields": {
+        "entity_id": {
+          "name": "Lås",
+          "description": "WeAccess-låset."
+        },
+        "until": {
+          "name": "Till",
+          "description": "I dag vid den här tiden, eller i morgon om den har passerat (högst 24 timmar)."
+        },
+        "code": {
+          "name": "Kod",
+          "description": "Endast när upplåsning kräver en kod (integrationens inställningar)."
         }
       }
     }
@@ -329,6 +355,18 @@
     },
     "auto_lock_not_sent": {
       "message": "Låset är upptaget, så autolås ändrades inte. Försök igen om en stund."
+    },
+    "hold_time": {
+      "message": "Välj en tid minst 1 minut framåt."
+    },
+    "hold_no_gateway": {
+      "message": "Låset har ingen gateway, så det kan inte hållas olåst från Home Assistant."
+    },
+    "hold_auto_lock_unknown": {
+      "message": "Låsets autolås är inte känt ännu, så det kunde inte återställas efteråt. Försök igen om några minuter."
+    },
+    "hold_busy": {
+      "message": "Autolås håller på att återställas från förra gången. Försök igen om en minut."
     }
   }
 }

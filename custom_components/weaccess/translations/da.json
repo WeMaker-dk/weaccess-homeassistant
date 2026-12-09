@@ -81,6 +81,9 @@
       },
       "lock": {
         "name": "Lås"
+      },
+      "keep_unlocked": {
+        "name": "Hold ulåst"
       }
     },
     "event": {
@@ -108,6 +111,11 @@
     "sensor": {
       "guest_accesses": {
         "name": "Aktive gæsteadgange"
+      }
+    },
+    "time": {
+      "keep_unlocked_until": {
+        "name": "Hold ulåst til"
       }
     }
   },
@@ -189,6 +197,24 @@
         "time_id": {
           "name": "Nummer",
           "description": "Tallet efter # i passageskemaets liste."
+        }
+      }
+    },
+    "keep_unlocked_until": {
+      "name": "Hold ulåst til",
+      "description": "Låser døren op én gang og holder den ulåst til tidspunktet (auto-lås er slået fra imens). På tidspunktet låses døren, og auto-lås sættes tilbage. Tryk Lås for at stoppe før tid.",
+      "fields": {
+        "entity_id": {
+          "name": "Lås",
+          "description": "WeAccess-låsen."
+        },
+        "until": {
+          "name": "Til",
+          "description": "I dag på dette tidspunkt, eller i morgen hvis det er passeret (højst 24 timer)."
+        },
+        "code": {
+          "name": "Kode",
+          "description": "Kun når oplåsning kræver en kode (integrationens indstillinger)."
         }
       }
     }
@@ -329,6 +355,18 @@
     },
     "auto_lock_not_sent": {
       "message": "Låsen er optaget, så auto-lås blev ikke ændret. Prøv igen om lidt."
+    },
+    "hold_time": {
+      "message": "Vælg et tidspunkt mindst 1 minut frem."
+    },
+    "hold_no_gateway": {
+      "message": "Låsen har ingen gateway, så den kan ikke holdes ulåst fra Home Assistant."
+    },
+    "hold_auto_lock_unknown": {
+      "message": "Låsens auto-lås kendes ikke endnu, så den kunne ikke sættes tilbage bagefter. Prøv igen om et par minutter."
+    },
+    "hold_busy": {
+      "message": "Auto-lås er ved at blive sat tilbage fra sidste gang. Prøv igen om et minut."
     }
   }
 }

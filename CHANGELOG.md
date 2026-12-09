@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.0 (2026-12-09)
+
+- **Keep unlocked until** (every sign-in, also app accounts): a **Keep unlocked** button and a **Keep unlocked until** time per lock (default 16:00), and the service `weaccess.keep_unlocked_until`. Auto-lock is turned off, the door is unlocked once, and at the time it is locked and auto-lock is set back. Pressing Lock ends it early. Saved across restarts; only locking is ever tried again, and a notification says so if the door could not be locked.
+
 ## 0.6.1 (2026-12-09)
 
 - Published on GitHub under the MIT license, with HACS and hassfest validation. No functional changes.

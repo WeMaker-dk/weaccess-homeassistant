@@ -81,3 +81,21 @@ remove_passage_time:
           min: 1
           max: 999999999
           mode: box
+keep_unlocked_until:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          integration: weaccess
+          domain: lock
+    until:
+      required: true
+      example: "16:00"
+      selector:
+        time:
+    code:
+      required: false
+      selector:
+        text:
+          type: password

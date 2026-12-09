@@ -33,6 +33,7 @@ Bruger du Home Assistant uden for dit hjemmenetværk eller får du en fejl om ad
 Hver lås får sin egen enhed med:
 
 - Knapperne **Lås** og **Lås op**. Mens WeAccess taler med låsen, står der "Låser op...".
+- **Hold ulåst** og **Hold ulåst til** (standard 16:00): låser døren op én gang og holder den ulåst til tidspunktet. Auto-lås er slået fra imens. På tidspunktet låses døren, og auto-lås sættes tilbage. Tryk **Lås** for at stoppe før tid. Kan døren ikke låses, får du en besked i Home Assistant.
 - **Batteri**, **Lavt batteri** og **Gateway** (forbindelse).
 - **Auto-lås** (sekunder).
 - **Aktivitet**: låst op, låst, mislykkede forsøg og dør åbnet/lukket.
