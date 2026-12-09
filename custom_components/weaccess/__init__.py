@@ -16,7 +16,12 @@ from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import ATTR_ENTITY_ID, Platform
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
 from homeassistant.exceptions import ConfigEntryAuthFailed
-from homeassistant.helpers import config_entry_oauth2_flow, config_validation as cv, entity_registry as er
+from homeassistant.helpers import (
+    config_entry_oauth2_flow,
+    config_validation as cv,
+    device_registry as dr,
+    entity_registry as er,
+)
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
@@ -246,6 +251,15 @@ class WeAccessCoordinator(DataUpdateCoordinator[dict[str, Door]]):
         self._passage_soon_at = now
         self._passage_soon_key = key
 
+    def _sync_device_names(self, doors: dict[str, Door]) -> None:
+        """A lock renamed in the app or on weaccess.net gets its new name here too
+        (unless renamed in Home Assistant). Entity ids stay, so automations keep working."""
+        registry = dr.async_get(self.hass)
+        for door_id, door in doors.items():
+            device = registry.async_get_device(identifiers={(DOMAIN, door_id)})
+            if device is not None and device.name_by_user is None and device.name != door.name:
+                registry.async_update_device(device.id, name=door.name)
+
     def _events_request(self) -> tuple[str, str | None]:
         """(since, after_id) for the next events call."""
         if self._events_cursor is None:
@@ -283,6 +297,7 @@ class WeAccessCoordinator(DataUpdateCoordinator[dict[str, Door]]):
             raise ConfigEntryAuthFailed(str(err)) from err
         except WeAccessError as err:
             raise UpdateFailed(str(err)) from err
+        self._sync_device_names(doors)
         held_now = dt_util.utcnow()
         for door_id, (until, held_state) in list(self.lock_state_hold.items()):
             if until <= held_now:
