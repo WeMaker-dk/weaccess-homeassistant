@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass, BinarySensorEntity
 from homeassistant.const import EntityCategory
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.restore_state import RestoreEntity
+from homeassistant.util import dt as dt_util
 
 from . import WeAccessConfigEntry
 from .const import DEFAULT_LOW_BATTERY, DOMAIN, OPT_LOW_BATTERY
@@ -31,7 +35,28 @@ async def async_setup_entry(
             stale = registry.async_get_entity_id("binary_sensor", DOMAIN, f"{door_id}_door")
             if stale:
                 registry.async_remove(stale)
+    # Door sensor from open/closed events: for doors that sent one, or that
+    # had the entity before (its last state is restored after a restart).
+    contact_added: set[str] = set()
+    for door_id in coordinator.data:
+        if door_id in coordinator.door_contact or registry.async_get_entity_id(
+            "binary_sensor", DOMAIN, f"{door_id}_door_contact"
+        ):
+            contact_added.add(door_id)
+            entities.append(WeAccessDoorContact(coordinator, door_id))
     async_add_entities(entities)
+
+    @callback
+    def _add_new_contacts() -> None:
+        # A door sensor shows up later (first event after setup).
+        new = [
+            d for d in coordinator.door_contact if d not in contact_added and d in (coordinator.data or {})
+        ]
+        if new:
+            contact_added.update(new)
+            async_add_entities(WeAccessDoorContact(coordinator, d) for d in new)
+
+    entry.async_on_unload(coordinator.async_add_listener(_add_new_contacts))
 
 
 class WeAccessGatewayOnline(WeAccessDoorEntity, BinarySensorEntity):
@@ -100,3 +125,40 @@ class WeAccessDoorOpen(WeAccessDoorEntity, BinarySensorEntity):
     @property
     def is_on(self) -> bool | None:
         return self.door.door_open if self.door else None
+
+
+class WeAccessDoorContact(WeAccessDoorEntity, BinarySensorEntity, RestoreEntity):
+    """Door open/closed from the lock's door sensor events (sent by the
+    gateway, usually within seconds to a few minutes)."""
+
+    _attr_device_class = BinarySensorDeviceClass.DOOR
+    _attr_translation_key = "door_contact"
+
+    def __init__(self, coordinator, door_id: str) -> None:
+        super().__init__(coordinator, door_id)
+        self._attr_unique_id = f"{door_id}_door_contact"
+        self._restored: bool | None = None
+        self._restored_at: datetime | None = None
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        if last is not None and last.state in ("on", "off"):
+            self._restored = last.state == "on"
+            changed = last.attributes.get("changed_at")
+            self._restored_at = dt_util.parse_datetime(changed) if isinstance(changed, str) else None
+
+    @property
+    def is_on(self) -> bool | None:
+        known = self.coordinator.door_contact.get(self._door_id)
+        # An older event (re-read after a restart) never beats the restored state.
+        if known is not None and (self._restored_at is None or known[1] >= self._restored_at):
+            return known[0]
+        return self._restored if self._restored is not None else (known[0] if known else None)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, str] | None:
+        known = self.coordinator.door_contact.get(self._door_id)
+        if known is not None and (self._restored_at is None or known[1] >= self._restored_at):
+            return {"changed_at": known[1].isoformat()}
+        return {"changed_at": self._restored_at.isoformat()} if self._restored_at else None

@@ -70,6 +70,9 @@
       },
       "low_battery": {
         "name": "Low battery"
+      },
+      "door_contact": {
+        "name": "Door"
       }
     },
     "button": {
@@ -88,6 +91,8 @@
             "state": {
               "unlock": "Unlocked",
               "lock": "Locked",
+              "door_opened": "Door opened",
+              "door_closed": "Door closed",
               "other": "Other",
               "failed": "Failed attempt"
             }

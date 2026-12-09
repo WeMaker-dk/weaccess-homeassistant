@@ -10,7 +10,7 @@ from . import WeAccessConfigEntry
 from .entity import WeAccessDoorEntity
 
 # "failed": a refused attempt (e.g. a wrong PIN), whatever it tried to do.
-EVENT_TYPES = ["unlock", "lock", "failed", "other"]
+EVENT_TYPES = ["unlock", "lock", "door_opened", "door_closed", "failed", "other"]
 
 
 async def async_setup_entry(
@@ -43,6 +43,10 @@ class WeAccessDoorActivity(WeAccessDoorEntity, EventEntity):
 
 
 def event_type(action: str, success: bool) -> str:
+    if action == "doorOpened":
+        return "door_opened"
+    if action == "doorClosed":
+        return "door_closed"
     if not success:
         return "failed"
     return action if action in ("unlock", "lock") else "other"

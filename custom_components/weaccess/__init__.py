@@ -111,6 +111,9 @@ class WeAccessCoordinator(DataUpdateCoordinator[dict[str, Door]]):
         # Doors unlocked from Home Assistant: until this time the cloud's
         # "locked" is stale, so this state (unlocked or unknown) is shown.
         self.lock_state_hold: dict[str, tuple[datetime, str]] = {}
+        # Door sensor (magnet) per door from its open/closed events: (open, at).
+        # Only doors whose lock has a sensor ever get an entry.
+        self.door_contact: dict[str, tuple[bool, datetime, int]] = {}
         # None = the API has no guest list yet.
         self.guests: list[GuestAccess] | None = None
         self.site_id = api.site_id
@@ -251,6 +254,20 @@ class WeAccessCoordinator(DataUpdateCoordinator[dict[str, Door]]):
         self._passage_soon_at = now
         self._passage_soon_key = key
 
+    def _door_contact_from(self, events: list[DoorEvent]) -> None:
+        """Latest door-sensor event per door wins (re-reads change nothing)."""
+        for e in events:
+            if e.action not in ("doorOpened", "doorClosed"):
+                continue
+            at = _aware(e.at)
+            if at is None:
+                continue
+            # Same second: the higher vendor id is the later record.
+            order = (at, int(e.event_id) if e.event_id.isdigit() else 0)
+            known = self.door_contact.get(e.door_id)
+            if known is None or order > (known[1], known[2]):
+                self.door_contact[e.door_id] = (e.action == "doorOpened", at, order[1])
+
     def _sync_device_names(self, doors: dict[str, Door]) -> None:
         """A lock renamed in the app or on weaccess.net gets its new name here too
         (unless renamed in Home Assistant). Entity ids stay, so automations keep working."""
@@ -339,6 +356,7 @@ class WeAccessCoordinator(DataUpdateCoordinator[dict[str, Door]]):
                     "at": e.at,
                 },
             )
+        self._door_contact_from(events)
         self._forget_unlocked_states(events, doors)
         self._guest_arrivals(fresh, doors)
         return doors

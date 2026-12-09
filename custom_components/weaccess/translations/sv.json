@@ -70,6 +70,9 @@
       },
       "low_battery": {
         "name": "Lågt batteri"
+      },
+      "door_contact": {
+        "name": "Dörr"
       }
     },
     "button": {
@@ -88,6 +91,8 @@
             "state": {
               "unlock": "Upplåst",
               "lock": "Låst",
+              "door_opened": "Dörr öppnad",
+              "door_closed": "Dörr stängd",
               "other": "Annat",
               "failed": "Misslyckat försök"
             }
