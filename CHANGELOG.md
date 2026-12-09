@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1 (2026-12-09)
+
+- Published on GitHub under the MIT license, with HACS and hassfest validation. No functional changes.
+
 ## 0.6.0 (2026-12-09)
 
 - Sign in with a WeAccess app account (e-mail and one-time code), next to business / partner keys.
