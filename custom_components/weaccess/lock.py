@@ -65,8 +65,10 @@ class WeAccessLock(WeAccessDoorEntity, LockEntity):
 
     @property
     def assumed_state(self) -> bool:
-        # Without a reported state, show both lock and unlock buttons.
-        return self._known_state is None
+        # Always: Home Assistant then shows separate Lock and Unlock buttons
+        # instead of one button that flips with the state (confusing), and
+        # the state stays visible next to them.
+        return True
 
     @property
     def is_locked(self) -> bool | None:
