@@ -2,6 +2,8 @@
 
 Control your WeAccess smart locks from Home Assistant.
 
+**Step-by-step guide:** [Dansk](docs/guide-da.md) · [Svenska](docs/guide-sv.md) · English below.
+
 ## Sign in
 
 - **WeAccess account (app):** sign in with the e-mail of your WeAccess app account and a one-time code. Shows the locks your account owns. You can remove the connection at any time on weaccess.net/connect.
@@ -20,9 +22,17 @@ An unlock is never sent twice automatically. When the outcome is not known, Home
 
 ## Install
 
-HACS: add this repository as a custom repository (Integration), install WeAccess and restart Home Assistant.
-Manual: copy `custom_components/weaccess` into your `config/custom_components` folder and restart.
+1. In **HACS**, search for **WeAccess**. Not listed yet? Open the three dots > **Custom repositories**, add `https://github.com/WeMaker-dk/weaccess-homeassistant` as type **Integration**.
+2. Open **WeAccess** > **Download**, then restart Home Assistant.
+3. Manual alternative: copy `custom_components/weaccess` into `config/custom_components` and restart.
 
-Then go to Settings > Devices & services > Add integration > WeAccess.
+## Connect
+
+1. **Settings > Devices & services > Add integration > WeAccess**.
+2. Choose **WeAccess account (app)**. You are sent to **weaccess.net/connect**.
+3. Enter the e-mail of your WeAccess app account, then the one-time code you receive.
+4. Review the access and press **Allow**. You return to Home Assistant and your locks are added.
+
+To disconnect: delete the integration in Home Assistant, or remove it on weaccess.net/connect.
 
 Languages: English, Danish, Swedish.
