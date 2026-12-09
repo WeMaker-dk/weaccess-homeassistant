@@ -103,8 +103,8 @@ class WeAccessCoordinator(DataUpdateCoordinator[dict[str, Door]]):
         self._seen_event_ids: dict[str, datetime] = {}
         self.new_events: list[DoorEvent] = []
         # Doors unlocked from Home Assistant: until this time the cloud's
-        # "locked" is stale, so the state is shown as unknown.
-        self.lock_state_hold: dict[str, datetime] = {}
+        # "locked" is stale, so this state (unlocked or unknown) is shown.
+        self.lock_state_hold: dict[str, tuple[datetime, str]] = {}
         # None = the API has no guest list yet.
         self.guests: list[GuestAccess] | None = None
         self.site_id = api.site_id
@@ -283,11 +283,11 @@ class WeAccessCoordinator(DataUpdateCoordinator[dict[str, Door]]):
         except WeAccessError as err:
             raise UpdateFailed(str(err)) from err
         held_now = dt_util.utcnow()
-        for door_id, until in list(self.lock_state_hold.items()):
+        for door_id, (until, held_state) in list(self.lock_state_hold.items()):
             if until <= held_now:
                 del self.lock_state_hold[door_id]
             elif door_id in doors:
-                doors[door_id].lock_state = "unknown"
+                doors[door_id].lock_state = held_state
         if not events_ok:
             return doors
         self._events_paging = has_more

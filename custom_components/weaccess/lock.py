@@ -102,20 +102,22 @@ class WeAccessLock(WeAccessDoorEntity, LockEntity):
         except WeAccessError as err:
             if action == "unlock" and not err.not_sent and not err.key:
                 # Outcome unknown (or the call was cut off): the door may be open.
-                self._hold_unknown()
+                self._hold_state("unknown")
             # Surface the failure; never retry an unlock automatically.
             raise api_error(action, err) from err
         except BaseException:
             # Cancelled after the command may have left: treat like unknown.
             if action == "unlock":
-                self._hold_unknown()
+                self._hold_state("unknown")
             raise
         finally:
             self._attr_is_unlocking = False
             self._attr_is_locking = False
             self.async_write_ha_state()
         if action == "unlock":
-            self._hold_unknown()
+            # App account: the lock itself confirmed it opened. Partner key:
+            # only queued, so the state is not known yet.
+            self._hold_state("unlocked" if self.coordinator.api.account_mode else "unknown")
             return
         # Locked: the stale "unlocked worry" is over; ask for the state now.
         self._cancel_relock_check()
@@ -123,8 +125,9 @@ class WeAccessLock(WeAccessDoorEntity, LockEntity):
         self.coordinator.api.refresh_status_soon(self._door_id)
         await self.coordinator.async_request_refresh()
 
-    def _hold_unknown(self) -> None:
-        """Show unknown until the door has had time to relock, then ask the lock.
+    def _hold_state(self, state: str) -> None:
+        """Show this state (unlocked/unknown) until the door has had time to
+        relock, then ask the lock.
 
         A status read right after an unlock still says "locked" (stale cloud
         value); ordinary polls in between must not bring it back.
@@ -135,10 +138,13 @@ class WeAccessLock(WeAccessDoorEntity, LockEntity):
         delay = (auto if auto and auto > 0 else RELOCK_CHECK_SECONDS) + RELOCK_CHECK_SLACK_SECONDS
         # Lifted by _check_relock (which asks the lock first); the deadline
         # is only a safety net in case that callback never runs.
-        self.coordinator.lock_state_hold[self._door_id] = dt_util.utcnow() + timedelta(seconds=delay + HOLD_SAFETY_SECONDS)
+        self.coordinator.lock_state_hold[self._door_id] = (
+            dt_util.utcnow() + timedelta(seconds=delay + HOLD_SAFETY_SECONDS),
+            state,
+        )
         self.coordinator.api.forget_lock_state(self._door_id)
         if door is not None:
-            door.lock_state = "unknown"
+            door.lock_state = state
         self._relock_check = async_call_later(self.hass, delay + 1, self._check_relock)
         self.async_write_ha_state()
 
