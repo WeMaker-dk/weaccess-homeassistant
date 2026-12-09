@@ -40,7 +40,7 @@ Hver lås får sin egen enhed med:
 
 Ønsker du, at oplåsning kræver en kode i Home Assistant, så gå til **Indstillinger > Enheder og tjenester > WeAccess > Konfigurer**.
 
-Færdige automationer ligger under **Indstillinger > Automatiseringer og scener > Skabeloner** (fx besked ved oplåsning og besked ved lavt batteri).
+Færdige automationer ligger under **Blueprints** (Indstillinger > Automatiseringer og scener) (fx besked ved oplåsning og besked ved lavt batteri).
 
 ## 4. Godt at vide
 
