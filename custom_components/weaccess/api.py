@@ -110,6 +110,9 @@ class DoorEvent:
 # this often per door, and right after a command from Home Assistant.
 STATUS_INTERVAL_SECONDS = 15 * 60
 
+# How long Home Assistant waits for a lock/unlock answer (account sign-in).
+COMMAND_TIMEOUT_SECONDS = 60
+
 
 class WeAccessApi:
     def __init__(
@@ -182,7 +185,9 @@ class WeAccessApi:
             raise WeAccessError("Could not renew the sign-in", transient=True) from err
         return {**self._headers, "Authorization": f"Bearer {self._oauth.token['access_token']}"}
 
-    async def _request(self, method: str, path: str, json: dict[str, Any] | None = None) -> Any:
+    async def _request(
+        self, method: str, path: str, json: dict[str, Any] | None = None, timeout: float = 20
+    ) -> Any:
         if self._oauth is not None:
             url = f"{self._base}/we-access/integration/v1{path}"
         else:
@@ -190,7 +195,7 @@ class WeAccessApi:
         headers = await self._auth_headers()
         try:
             async with self._session.request(
-                method, url, headers=headers, json=json, timeout=aiohttp.ClientTimeout(total=20)
+                method, url, headers=headers, json=json, timeout=aiohttp.ClientTimeout(total=timeout)
             ) as resp:
                 if resp.status == 401 or (resp.status == 403 and self._oauth is None):
                     raise WeAccessAuthError(f"HTTP {resp.status}")
@@ -434,7 +439,11 @@ class WeAccessApi:
         opened, so it must be checked before trying again.
         """
         try:
-            data = await self._request("POST", f"/door/{door_id}/{action}")
+            # Account sign-in: WeAccess may wait for a busy gateway and ask once
+            # more (up to ~50 s); giving up sooner would report "unknown".
+            data = await self._request(
+                "POST", f"/door/{door_id}/{action}", timeout=COMMAND_TIMEOUT_SECONDS if self.account_mode else 20
+            )
         except WeAccessError as err:
             if self.account_mode and str(err) == "busy":
                 raise WeAccessError("The lock is busy", transient=True, not_sent=True) from err
