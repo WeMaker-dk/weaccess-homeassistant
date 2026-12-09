@@ -11,18 +11,18 @@
       "partner": {
         "title": "Erhverv / partner",
         "data": {
-          "site_id": "Site ID",
-          "partner_key": "Partner key",
-          "api_key": "API key",
-          "base_url": "API URL"
+          "site_id": "Steds-ID",
+          "partner_key": "Partnernøgle",
+          "api_key": "API-nøgle",
+          "base_url": "API-adresse"
         }
       },
       "reauth_confirm": {
         "title": "Log ind på WeAccess igen",
-        "description": "WeAccess afviser de gemte nøgler for {site}. Skriv nye nøgler.",
+        "description": "WeAccess godtager ikke længere de gemte nøgler for {site}. Indtast nye nøgler.",
         "data": {
-          "partner_key": "Partner key",
-          "api_key": "API key"
+          "partner_key": "Partnernøgle",
+          "api_key": "API-nøgle"
         }
       },
       "reauth_account": {
@@ -46,7 +46,7 @@
       "oauth_unauthorized": "WeAccess afviste login.",
       "authorize_url_timeout": "Login kunne ikke startes i tide. Prøv igen.",
       "no_url_available": "Home Assistant har ingen adresse at vende tilbage til. Se {docs_url}.",
-      "missing_configuration": "WeAccess-login findes ikke i denne installation.",
+      "missing_configuration": "Login med WeAccess er ikke tilgængeligt i denne installation.",
       "user_rejected_authorize": "Forbindelsen blev ikke godkendt."
     },
     "create_entry": {
@@ -61,7 +61,7 @@
     },
     "switch": {
       "passage_schedule": {
-        "name": "Passage-skema"
+        "name": "Passageskema"
       }
     },
     "binary_sensor": {
@@ -81,7 +81,7 @@
               "unlock": "Låst op",
               "lock": "Låst",
               "other": "Andet",
-              "failed": "Fejlet forsøg"
+              "failed": "Mislykket forsøg"
             }
           }
         }
@@ -105,7 +105,7 @@
       "fields": {
         "entity_id": {
           "name": "Låse",
-          "description": "WeAccess-låse gæsten må åbne (samme site)."
+          "description": "WeAccess-låse, gæsten må åbne (alle på samme sted)."
         },
         "name": {
           "name": "Gæstens navn",
@@ -121,7 +121,7 @@
         },
         "code": {
           "name": "PIN-kode",
-          "description": "Valgfri, 4-9 cifre, må ikke starte med 0. Tom = WeAccess vælger en."
+          "description": "Valgfri. 4-9 cifre, må ikke starte med 0. Lad feltet stå tomt, så vælger WeAccess en kode."
         }
       }
     },
@@ -131,25 +131,25 @@
       "fields": {
         "entity_id": {
           "name": "Låse",
-          "description": "WeAccess-låse gæsten må åbne (samme site)."
+          "description": "En af de låse, gæsteadgangen gælder for (bruges til at finde det rigtige sted)."
         },
         "guest_id": {
           "name": "Gæste-ID",
-          "description": "Det guest_id du fik, da adgangen blev oprettet."
+          "description": "ID'et, du fik, da gæsteadgangen blev oprettet (står også under Aktive gæsteadgange)."
         }
       }
     },
     "add_passage_time": {
-      "name": "Tilføj passage-tid",
+      "name": "Tilføj passagetid",
       "description": "Holder døren ulåst i et tidsrum, på valgte ugedage eller én dato. Gemmes i låsen, så det virker uden Home Assistant.",
       "fields": {
         "entity_id": {
           "name": "Låse",
-          "description": "WeAccess-låse (samme site)."
+          "description": "WeAccess-låse (alle på samme sted)."
         },
         "weekdays": {
           "name": "Ugedage",
-          "description": "Gentages hver uge på disse dage. Lad stå tom, hvis du vælger en dato."
+          "description": "Gentages hver uge på disse dage. Lad feltet stå tomt, hvis du vælger en dato."
         },
         "date": {
           "name": "Dato",
@@ -157,25 +157,25 @@
         },
         "start_time": {
           "name": "Fra",
-          "description": "Døren låser op på dette tidspunkt."
+          "description": "Døren låses op på dette tidspunkt."
         },
         "end_time": {
           "name": "Til",
-          "description": "Døren låser igen på dette tidspunkt."
+          "description": "Døren låses igen på dette tidspunkt."
         }
       }
     },
     "remove_passage_time": {
-      "name": "Fjern passage-tid",
-      "description": "Fjerner én passage-tid. Id står på låsens passage-skema-kontakt (#id).",
+      "name": "Fjern passagetid",
+      "description": "Fjerner én passagetid. Nummeret står på låsens kontakt Passageskema (#nummer).",
       "fields": {
         "entity_id": {
           "name": "Lås",
           "description": "WeAccess-låsen tiden hører til."
         },
         "time_id": {
-          "name": "Tid-id",
-          "description": "Tallet efter # i passage-skemaets liste."
+          "name": "Nummer",
+          "description": "Tallet efter # i passageskemaets liste."
         }
       }
     }
@@ -197,71 +197,71 @@
     "step": {
       "init": {
         "title": "WeAccess-indstillinger",
-        "description": "Kræv en kode, når en lås låses op fra Home Assistant (dashboard, stemme, automationer). Låsning kræver aldrig kode.",
+        "description": "Kræv en Home Assistant-kode, når en lås låses op fra Home Assistant (dashboard, stemmestyring, automatiseringer). Låsning kræver aldrig kode.",
         "data": {
-          "require_code": "Kræv kode ved oplåsning",
-          "new_code": "Ny kode (4-8 cifre)",
+          "require_code": "Kræv Home Assistant-kode ved oplåsning",
+          "new_code": "Ny Home Assistant-kode (4-8 cifre)",
           "low_battery_percent": "Advar om lavt batteri ved"
         },
         "data_description": {
-          "new_code": "Lad stå tom for at beholde den nuværende kode.",
-          "low_battery_percent": "Sensoren Lavt batteri tænder ved dette niveau eller lavere."
+          "new_code": "Lad feltet stå tomt for at beholde den nuværende kode.",
+          "low_battery_percent": "Sensoren \"Lavt batteri\" slår til ved dette niveau eller lavere."
         }
       }
     },
     "error": {
       "invalid_code": "Koden skal være 4-8 cifre",
-      "code_required": "Indtast en kode for at slå det til"
+      "code_required": "Indtast en kode for at slå kodekravet til."
     }
   },
   "exceptions": {
     "unlock_busy": {
-      "message": "Det vides ikke, om oplåsning gik igennem: WeAccess, gatewayen eller låsen svarede ikke i tide. Tjek låsen, før du prøver igen."
+      "message": "Vi ved ikke, om døren blev låst op: WeAccess, gatewayen eller låsen svarede ikke i tide. Tjek låsen, før du prøver igen."
     },
     "unlock_failed": {
-      "message": "Oplåsning blev afvist af WeAccess: {error}"
+      "message": "WeAccess kunne ikke låse op: {error}"
     },
     "lock_busy": {
-      "message": "Det vides ikke, om låsning gik igennem: WeAccess, gatewayen eller låsen svarede ikke i tide. Tjek låsen, før du prøver igen."
+      "message": "Vi ved ikke, om døren blev låst: WeAccess, gatewayen eller låsen svarede ikke i tide. Tjek låsen, før du prøver igen."
     },
     "lock_failed": {
-      "message": "Låsning blev afvist af WeAccess: {error}"
+      "message": "WeAccess kunne ikke låse: {error}"
     },
     "auto_lock_busy": {
-      "message": "Det vides ikke, om ændring af auto-lås gik igennem: WeAccess, gatewayen eller låsen svarede ikke i tide. Tjek låsen, før du prøver igen."
+      "message": "Vi ved ikke, om auto-lås blev ændret: WeAccess, gatewayen eller låsen svarede ikke i tide. Tjek låsen, før du prøver igen."
     },
     "auto_lock_failed": {
-      "message": "Ændring af auto-lås blev afvist af WeAccess: {error}"
+      "message": "WeAccess kunne ikke ændre auto-lås: {error}"
     },
     "passage_schedule_busy": {
-      "message": "Det vides ikke, om ændring af passage-skemaet gik igennem: WeAccess, gatewayen eller låsen svarede ikke i tide. Tjek låsen, før du prøver igen."
+      "message": "Vi ved ikke, om passageskemaet blev ændret: WeAccess, gatewayen eller låsen svarede ikke i tide. Tjek i WeAccess-appen, før du prøver igen."
     },
     "passage_schedule_failed": {
-      "message": "Ændring af passage-skemaet blev afvist af WeAccess: {error}"
+      "message": "WeAccess kunne ikke ændre passageskemaet: {error}"
     },
     "guest_create_busy": {
-      "message": "Det vides ikke, om oprettelse af gæsteadgangen gik igennem: WeAccess, gatewayen eller låsen svarede ikke i tide. Tjek låsen, før du prøver igen."
+      "message": "Vi ved ikke, om gæsteadgangen blev oprettet: WeAccess, gatewayen eller låsen svarede ikke i tide. Tjek i WeAccess-appen, før du prøver igen."
     },
     "guest_create_failed": {
-      "message": "Oprettelse af gæsteadgangen blev afvist af WeAccess: {error}"
+      "message": "WeAccess kunne ikke oprette gæsteadgangen: {error}"
     },
     "guest_delete_busy": {
-      "message": "Det vides ikke, om sletning af gæsteadgangen gik igennem: WeAccess, gatewayen eller låsen svarede ikke i tide. Tjek låsen, før du prøver igen."
+      "message": "Vi ved ikke, om gæsteadgangen blev slettet: WeAccess, gatewayen eller låsen svarede ikke i tide. Tjek i WeAccess-appen, før du prøver igen."
     },
     "guest_delete_failed": {
-      "message": "Sletning af gæsteadgangen blev afvist af WeAccess: {error}"
+      "message": "WeAccess kunne ikke slette gæsteadgangen: {error}"
     },
     "passage_add_busy": {
-      "message": "Det vides ikke, om tilføjelse af passage-tiden gik igennem: WeAccess, gatewayen eller låsen svarede ikke i tide. Tjek låsen, før du prøver igen. Allerede oprettet og aktiv: {created}."
+      "message": "Vi ved ikke, om passagetiden blev tilføjet: WeAccess, gatewayen eller låsen svarede ikke i tide. Tjek i WeAccess-appen, før du prøver igen. Allerede oprettet og aktiv: {created}."
     },
     "passage_add_failed": {
-      "message": "Tilføjelse af passage-tiden blev afvist af WeAccess: {error} Allerede oprettet og aktiv: {created}."
+      "message": "WeAccess kunne ikke tilføje passagetiden: {error}. Allerede oprettet og aktiv: {created}."
     },
     "passage_remove_busy": {
-      "message": "Det vides ikke, om fjernelse af passage-tiden gik igennem: WeAccess, gatewayen eller låsen svarede ikke i tide. Tjek låsen, før du prøver igen."
+      "message": "Vi ved ikke, om passagetiden blev fjernet: WeAccess, gatewayen eller låsen svarede ikke i tide. Tjek i WeAccess-appen, før du prøver igen."
     },
     "passage_remove_failed": {
-      "message": "Fjernelse af passage-tiden blev afvist af WeAccess: {error}"
+      "message": "WeAccess kunne ikke fjerne passagetiden: {error}"
     },
     "not_weaccess_lock": {
       "message": "{entity_id} er ikke en WeAccess-lås."
@@ -270,16 +270,16 @@
       "message": "{entity_id} er ikke klar endnu. Prøv igen om lidt."
     },
     "same_site": {
-      "message": "Alle låse skal høre til samme WeAccess-site."
+      "message": "Alle låse skal høre til samme WeAccess-sted."
     },
     "choose_lock": {
       "message": "Vælg mindst én WeAccess-lås."
     },
     "end_after_start": {
-      "message": "Slut skal være efter start."
+      "message": "Sluttidspunktet skal være efter starttidspunktet."
     },
     "whole_minutes": {
-      "message": "Brug hele minutter (TT:MM) til passage-tider."
+      "message": "Brug hele minutter (TT:MM) til passagetider."
     },
     "weekdays_or_date": {
       "message": "Vælg enten ugedage eller én dato."
@@ -288,19 +288,34 @@
       "message": "Vælg præcis én lås."
     },
     "no_passage_time": {
-      "message": "Der er ingen passage-tid #{time_id} på denne lås."
+      "message": "Der er ingen passagetid #{time_id} på denne lås."
     },
     "closed_days_web": {
-      "message": "Lukkedage styres på weaccess.net."
+      "message": "Lukkedage kan kun ændres på weaccess.net."
     },
     "wrong_code": {
       "message": "Forkert eller manglende kode. Døren blev ikke låst op."
     },
     "unlock_not_sent": {
-      "message": "Låsen er optaget, så intet blev sendt. Prøv igen om lidt."
+      "message": "Låsen er optaget, så der blev ikke sendt noget. Prøv igen om lidt."
     },
     "lock_not_sent": {
-      "message": "Låsen er optaget, så intet blev sendt. Prøv igen om lidt."
+      "message": "Låsen er optaget, så der blev ikke sendt noget. Prøv igen om lidt."
+    },
+    "account_not_supported": {
+      "message": "Findes endnu ikke, når du er logget ind med en WeAccess-konto."
+    },
+    "unlock_refused": {
+      "message": "Låsen afviste oplåsningen. Tjek låsen i WeAccess-appen."
+    },
+    "lock_refused": {
+      "message": "Låsen afviste låsningen. Tjek låsen i WeAccess-appen."
+    },
+    "no_gateway": {
+      "message": "Låsen har ingen gateway, så den kan ikke styres herfra."
+    },
+    "auto_lock_not_sent": {
+      "message": "Låsen er optaget, så auto-lås blev ikke ændret. Prøv igen om lidt."
     }
   }
 }

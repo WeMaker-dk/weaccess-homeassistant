@@ -2,8 +2,8 @@
 blueprint:
   name: "WeAccess: Besked når en dør låses op"
   description: >-
-    Sender en besked, når en WeAccess-lås låses op, med hvem og hvordan
-    (PIN-kode, kort, app osv.). Uden valgt telefon kommer beskeden under
+    Sender en besked, når en dør med en WeAccess-lås låses op, med hvem og
+    hvordan (PIN-kode, kort, app osv.). Uden valgt telefon kommer beskeden under
     Notifikationer i Home Assistant.
   domain: automation
   input:
@@ -17,7 +17,7 @@ blueprint:
             - integration: weaccess
               domain: event
     methods:
-      name: Kun ved
+      name: Kun ved oplåsning med
       default: [code, card, fingerprint, app, gateway, button, remote, other]
       selector:
         select:
@@ -64,13 +64,13 @@ actions:
            or device_attr(device_id(trigger.entity_id), 'name') }}
       who: "{{ trigger.to_state.attributes.user_name or '' }}"
       how: >-
-        {{ {'code': 'PIN-kode', 'card': 'kort', 'fingerprint': 'fingeraftryk',
-            'app': 'app', 'gateway': 'fjernoplåsning', 'button': 'knappen indefra',
-            'remote': 'fjernbetjening'}.get(trigger.to_state.attributes.method, 'andet') }}
+        {{ {'code': 'med PIN-kode', 'card': 'med kort', 'fingerprint': 'med fingeraftryk',
+            'app': 'med appen', 'gateway': 'på afstand', 'button': 'med knappen indefra',
+            'remote': 'med fjernbetjening'}.get(trigger.to_state.attributes.method, '') }}
       at: >-
         {% set t = as_datetime(trigger.to_state.attributes.at or '') %}
         {{ as_local(t).strftime('%H:%M') if t else now().strftime('%H:%M') }}
-      message: "{{ lock_name }} blev låst op{{ ' af ' ~ who if who }} med {{ how }} kl. {{ at }}."
+      message: "{{ lock_name }} blev låst op{{ ' af ' ~ who if who }}{{ ' ' ~ how if how }} kl. {{ at }}."
   - if:
       - condition: template
         value_template: "{{ notify_device != '' }}"

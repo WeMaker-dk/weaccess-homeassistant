@@ -5,7 +5,8 @@
   "config_flow": true,
   "dependencies": [
     "auth",
-    "http"
+    "http",
+    "my"
   ],
   "documentation": "https://weaccess.net",
   "integration_type": "hub",

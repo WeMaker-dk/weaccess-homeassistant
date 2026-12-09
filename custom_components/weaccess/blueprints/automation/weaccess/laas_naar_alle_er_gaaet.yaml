@@ -4,11 +4,12 @@ blueprint:
   description: >-
     Låser de valgte WeAccess-låse, når ingen af de valgte personer har været
     hjemme i det valgte antal minutter. Personerne skal have Home
-    Assistant-appen med placering slået til. Låser ikke under en passage-tid.
+    Assistant-appen med placering slået til. Låser ikke under en passagetid.
   domain: automation
   input:
     people:
       name: Personer
+      description: Låsene låses, når ingen af disse personer er hjemme.
       selector:
         entity:
           multiple: true
@@ -24,6 +25,7 @@ blueprint:
               domain: lock
     minutes:
       name: Efter
+      description: Hvor længe alle skal have været væk, før der låses.
       default: 5
       selector:
         number:
@@ -81,6 +83,6 @@ actions:
         data:
           title: WeAccess
           message: >-
-            Alle er gået, så {{ to_lock | map('state_attr', 'friendly_name') | join(', ') }} er låst.
+            Alle er gået. Jeg har bedt {{ to_lock | map('state_attr', 'friendly_name') | join(', ') }} om at låse.
 
 mode: single

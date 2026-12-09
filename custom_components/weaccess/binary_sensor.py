@@ -25,8 +25,9 @@ async def async_setup_entry(
         if door.door_open is not None:
             # Only locks that actually report a door sensor get the entity.
             entities.append(WeAccessDoorOpen(coordinator, door_id))
-        else:
-            # Drop the entity an earlier version created for every lock.
+        elif door.status_supported:
+            # Drop the entity an earlier version created for every lock (only
+            # when the status was actually read and has no door sensor).
             stale = registry.async_get_entity_id("binary_sensor", DOMAIN, f"{door_id}_door")
             if stale:
                 registry.async_remove(stale)

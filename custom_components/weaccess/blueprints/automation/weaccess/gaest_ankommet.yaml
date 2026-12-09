@@ -2,12 +2,13 @@
 blueprint:
   name: "WeAccess: Gæsten er ankommet"
   description: >-
-    Giver besked første gang en gæst bruger sin gæstekode. Virker for
-    gæsteadgange oprettet fra Home Assistant med "Opret gæsteadgang".
+    Giver besked, første gang en gæst bruger sin gæstekode. Virker for alle
+    gæsteadgange på stedet, også dem, der ikke er oprettet fra Home Assistant.
   domain: automation
   input:
     notify_device:
       name: Telefon (valgfri)
+      description: Telefon med Home Assistant-appen. Uden telefon kommer beskeden under Notifikationer.
       default: ""
       selector:
         device:
@@ -25,7 +26,7 @@ actions:
   - variables:
       message: >-
         {% set t = as_datetime(trigger.event.data.at or '') %}
-        {{ trigger.event.data.name or 'Gæsten' }} er ankommet og åbnede
+        {{ trigger.event.data.name or 'Gæsten' }} er ankommet og har åbnet
         {{ trigger.event.data.door_name }}{{ ' kl. ' ~ as_local(t).strftime('%H:%M') if t }}.
   - if:
       - condition: template

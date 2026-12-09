@@ -8,7 +8,8 @@ blueprint:
   domain: automation
   input:
     battery_sensors:
-      name: Lavt batteri-sensorer
+      name: Sensorer for lavt batteri
+      description: Vælg sensoren "Lavt batteri" for de låse, du vil følge.
       selector:
         entity:
           multiple: true
@@ -18,6 +19,7 @@ blueprint:
               device_class: battery
     gateway_sensors:
       name: Gateway-sensorer
+      description: Vælg sensoren "Gateway" for de låse, du vil følge.
       selector:
         entity:
           multiple: true
@@ -26,7 +28,8 @@ blueprint:
               domain: binary_sensor
               device_class: connectivity
     gateway_minutes:
-      name: Gateway offline i
+      name: Giv besked, når gatewayen har været offline i
+      description: Korte afbrydelser giver ikke besked.
       default: 15
       selector:
         number:
@@ -35,6 +38,7 @@ blueprint:
           unit_of_measurement: min
     notify_device:
       name: Telefon (valgfri)
+      description: Telefon med Home Assistant-appen. Uden telefon kommer beskeden under Notifikationer.
       default: ""
       selector:
         device:

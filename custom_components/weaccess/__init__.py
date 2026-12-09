@@ -9,6 +9,7 @@ from pathlib import Path
 import shutil
 from typing import Any
 
+import aiohttp
 import voluptuous as vol
 
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
@@ -33,6 +34,8 @@ from .const import (
     CONF_BASE_URL,
     CONF_PARTNER_KEY,
     CONF_SITE_ID,
+    OAUTH_CLIENT_ID,
+    OAUTH_REVOKE_URL,
     DEFAULT_BASE_URL,
     DOMAIN,
     EVENT_GUEST_ARRIVED,
@@ -99,6 +102,9 @@ class WeAccessCoordinator(DataUpdateCoordinator[dict[str, Door]]):
         self._seeding = True
         self._seen_event_ids: dict[str, datetime] = {}
         self.new_events: list[DoorEvent] = []
+        # Doors unlocked from Home Assistant: until this time the cloud's
+        # "locked" is stale, so the state is shown as unknown.
+        self.lock_state_hold: dict[str, datetime] = {}
         # None = the API has no guest list yet.
         self.guests: list[GuestAccess] | None = None
         self.site_id = api.site_id
@@ -246,16 +252,29 @@ class WeAccessCoordinator(DataUpdateCoordinator[dict[str, Door]]):
         if self._events_paging and self._events_last_id:
             # Continue strictly after the last event of the full page.
             return self._events_cursor, self._events_last_id
-        cursor = dt_util.parse_datetime(self._events_cursor)
+        cursor = _aware(self._events_cursor)
         if cursor is None:
             return self._events_cursor, None
         return (cursor - EVENT_OVERLAP).isoformat(), None
 
     async def _async_update_data(self) -> dict[str, Door]:
+        # Cleared first: listeners are also told about a FAILED update, and
+        # must not handle the previous batch a second time.
+        self.new_events = []
+        events_ok = True
         try:
             doors = await self.api.doors()
             since, after_id = self._events_request()
-            events, cursor, last_id, has_more = await self.api.events_since(since, after_id)
+            try:
+                events, cursor, last_id, has_more = await self.api.events_since(since, after_id)
+            except WeAccessAuthError:
+                raise
+            except WeAccessError as err:
+                # Events are an extra: keep the locks available and the cursor
+                # where it is; the next poll reads the same window again.
+                _LOGGER.debug("Events unavailable, trying again next poll: %s", err)
+                events, cursor, last_id, has_more = [], None, None, self._events_paging
+                events_ok = False
             # Extras: a failure here must not take the locks offline.
             await self._refresh_guests()
             await self._refresh_passage_soon(doors)
@@ -263,6 +282,14 @@ class WeAccessCoordinator(DataUpdateCoordinator[dict[str, Door]]):
             raise ConfigEntryAuthFailed(str(err)) from err
         except WeAccessError as err:
             raise UpdateFailed(str(err)) from err
+        held_now = dt_util.utcnow()
+        for door_id, until in list(self.lock_state_hold.items()):
+            if until <= held_now:
+                del self.lock_state_hold[door_id]
+            elif door_id in doors:
+                doors[door_id].lock_state = "unknown"
+        if not events_ok:
+            return doors
         self._events_paging = has_more
         if cursor:
             self._events_cursor = cursor
@@ -272,9 +299,9 @@ class WeAccessCoordinator(DataUpdateCoordinator[dict[str, Door]]):
         now = dt_util.utcnow()
         fresh = [e for e in events if e.event_id not in self._seen_event_ids]
         for e in fresh:
-            self._seen_event_ids[e.event_id] = dt_util.parse_datetime(e.at) or now
+            self._seen_event_ids[e.event_id] = _aware(e.at) or now
         # Forget ids only once they are older than anything a re-read can return.
-        cursor_dt = dt_util.parse_datetime(self._events_cursor or "") or now
+        cursor_dt = _aware(self._events_cursor or "") or now
         horizon = min(cursor_dt, now) - EVENT_OVERLAP * 2
         self._seen_event_ids = {k: v for k, v in self._seen_event_ids.items() if v >= horizon}
         if self._seeding:
@@ -322,6 +349,9 @@ def _resolve_doors(hass: HomeAssistant, entity_ids: list[str]) -> tuple[WeAccess
         this_entry = hass.config_entries.async_get_entry(reg.config_entry_id or "")
         if this_entry is None or this_entry.state is not ConfigEntryState.LOADED:
             raise invalid("not_loaded", entity_id=entity_id)
+        if this_entry.data.get(CONF_AUTH_MODE) == AUTH_ACCOUNT:
+            # Guest accesses and passage times are not offered for app accounts yet.
+            raise invalid("account_not_supported")
         if entry is not None and entry.entry_id != this_entry.entry_id:
             raise invalid("same_site")
         entry = this_entry
@@ -533,12 +563,39 @@ async def async_setup_entry(hass: HomeAssistant, entry: WeAccessConfigEntry) -> 
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    entry.async_on_unload(entry.add_update_listener(_async_options_updated))
+    options_seen = dict(entry.options)
+
+    async def _async_entry_updated(hass: HomeAssistant, entry: WeAccessConfigEntry) -> None:
+        # Also called each time the sign-in token is renewed (entry.data):
+        # reload only when the options themselves changed.
+        nonlocal options_seen
+        if dict(entry.options) == options_seen:
+            return
+        options_seen = dict(entry.options)
+        await hass.config_entries.async_reload(entry.entry_id)
+
+    entry.async_on_unload(entry.add_update_listener(_async_entry_updated))
     return True
 
 
-async def _async_options_updated(hass: HomeAssistant, entry: WeAccessConfigEntry) -> None:
-    await hass.config_entries.async_reload(entry.entry_id)
+async def async_remove_entry(hass: HomeAssistant, entry: WeAccessConfigEntry) -> None:
+    """Removed in Home Assistant: end the connection at WeAccess too."""
+    if entry.data.get(CONF_AUTH_MODE) != AUTH_ACCOUNT:
+        return
+    token = (entry.data.get("token") or {}).get("refresh_token")
+    if not token:
+        return
+    try:
+        async with async_get_clientsession(hass).post(
+            OAUTH_REVOKE_URL,
+            data={"token": token, "client_id": OAUTH_CLIENT_ID},
+            timeout=aiohttp.ClientTimeout(total=10),
+        ) as resp:
+            if resp.status >= 400:
+                _LOGGER.debug("WeAccess revoke answered HTTP %s", resp.status)
+    except (aiohttp.ClientError, TimeoutError) as err:
+        # Best effort: it can also be removed on weaccess.net/connect.
+        _LOGGER.debug("WeAccess revoke failed: %s", err)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: WeAccessConfigEntry) -> bool:

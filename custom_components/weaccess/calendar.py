@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 
 from homeassistant.components.calendar import CalendarEntity, CalendarEvent
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
@@ -26,6 +27,8 @@ PARALLEL_REQUESTS = 4
 async def async_setup_entry(
     hass: HomeAssistant, entry: WeAccessConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
+    if entry.runtime_data.api.account_mode:
+        return  # no guest accesses or passage times for app accounts yet
     async_add_entities([WeAccessAccessCalendar(entry.runtime_data, entry.title)])
 
 
@@ -118,8 +121,10 @@ class WeAccessAccessCalendar(CoordinatorEntity[WeAccessCoordinator], CalendarEnt
         events: list[CalendarEvent] = []
         try:
             guests = await self.coordinator.api.guest_accesses(include_ended=True)
-        except WeAccessAuthError:
-            raise
+        except WeAccessAuthError as err:
+            # Ask for a new sign-in instead of failing the calendar view.
+            self.coordinator.config_entry.async_start_reauth(hass)
+            raise HomeAssistantError("WeAccess sign-in expired") from err
         except WeAccessError as err:
             _LOGGER.warning("WeAccess guest list unavailable, showing the last known list: %s", err)
             guests = self.coordinator.guests

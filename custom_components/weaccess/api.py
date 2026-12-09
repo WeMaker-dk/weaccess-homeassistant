@@ -31,15 +31,30 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.config_entry_oauth2_flow import OAuth2Session
 
 
+# 403 texts that mean the partner keys or site are refused (a door-level 403,
+# e.g. a shared door, is an ordinary error and must not ask for new keys).
+PARTNER_KEY_REFUSALS = frozenset(
+    {
+        "siteId is not enabled for this partner",
+        "No enabled profiles exist for this partner",
+        "profileId is not enabled for this partner",
+    }
+)
+
+
 class WeAccessError(Exception):
     """Generic API error. transient: WeAccess, the gateway or the lock did not
     answer in time (worth trying again later), as opposed to a refusal."""
 
-    def __init__(self, message: str, transient: bool = False, not_sent: bool = False) -> None:
+    def __init__(
+        self, message: str, transient: bool = False, not_sent: bool = False, key: str | None = None
+    ) -> None:
         super().__init__(message)
         self.transient = transient
         # Known NOT to have reached the lock (it was busy): safe to try again.
         self.not_sent = not_sent
+        # A known cause with its own translated text (strings.json "exceptions").
+        self.key = key
 
 
 class WeAccessAuthError(WeAccessError):
@@ -60,6 +75,8 @@ class Door:
     passage_windows: int = 0
     passage_window_list: list[dict[str, Any]] = field(default_factory=list)
     status_supported: bool = False
+    # False only when WeAccess says the lock has no gateway (cannot be reached).
+    has_gateway: bool | None = None
     battery_percent: int | None = None
     gateway_online: bool | None = None
     lock_state: str = "unknown"
@@ -197,14 +214,18 @@ class WeAccessApi:
             async with self._session.request(
                 method, url, headers=headers, json=json, timeout=aiohttp.ClientTimeout(total=timeout)
             ) as resp:
-                if resp.status == 401 or (resp.status == 403 and self._oauth is None):
+                if resp.status == 401:
                     raise WeAccessAuthError(f"HTTP {resp.status}")
-                if resp.status == 404:
-                    raise WeAccessNotFoundError("HTTP 404")
                 try:
                     data = await resp.json(content_type=None)
                 except ValueError:
                     data = None
+                error_text = data.get("error") if isinstance(data, dict) else None
+                if resp.status == 403 and self._oauth is None and isinstance(error_text, str) and error_text in PARTNER_KEY_REFUSALS:
+                    # The keys themselves (not one door) are refused.
+                    raise WeAccessAuthError(str(error_text))
+                if resp.status == 404:
+                    raise WeAccessNotFoundError(str(error_text or "HTTP 404"))
                 if resp.status >= 400:
                     msg = (data.get("error") or data.get("result")) if isinstance(data, dict) else None
                     raise WeAccessError(msg or f"HTTP {resp.status}", transient=resp.status in (429, 502, 503, 504))
@@ -213,7 +234,8 @@ class WeAccessApi:
                     # a failure the user might "fix" by sending it again.
                     return {}
                 if not isinstance(data, dict):
-                    raise WeAccessError("Unexpected response from WeAccess")
+                    # Transient: after a command it may still have gone through.
+                    raise WeAccessError("Unexpected response from WeAccess", transient=True)
                 return data
         except (aiohttp.ClientError, TimeoutError) as err:
             raise WeAccessError(str(err) or "Request timed out", transient=True) from err
@@ -245,6 +267,7 @@ class WeAccessApi:
                 door_id=str(d["doorId"]),
                 name=str(d.get("name") or d["doorId"]),
                 zones=[str(z.get("zoneName", "")) for z in d.get("zones", [])],
+                has_gateway=d["hasGateway"] if isinstance(d.get("hasGateway"), bool) else None,
             )
             await self._fill_auto_lock(door)
             await self._fill_passage(door)
@@ -444,22 +467,38 @@ class WeAccessApi:
             data = await self._request(
                 "POST", f"/door/{door_id}/{action}", timeout=COMMAND_TIMEOUT_SECONDS if self.account_mode else 20
             )
+        except WeAccessAuthError:
+            raise
         except WeAccessError as err:
             if self.account_mode and str(err) == "busy":
                 raise WeAccessError("The lock is busy", transient=True, not_sent=True) from err
+            if self.account_mode and str(err) == "no_gateway":
+                raise WeAccessError("The lock has no gateway", key="no_gateway") from err
             raise
         if not self.account_mode:
-            if not data.get("accepted"):
+            accepted = data.get("accepted")
+            if accepted is False:
                 raise WeAccessError(f"{action} was not accepted")
+            if accepted is not True:
+                # 2xx without the field: it may well be queued. Never "failed",
+                # which would invite pressing again.
+                raise WeAccessError("No clear answer from WeAccess", transient=True)
             return
         result = data.get("result")
         if result == "confirmed":
             return
         if result == "refused":
-            raise WeAccessError(f"{action} was refused by the lock")
+            raise WeAccessError(f"{action} was refused by the lock", key=f"{action}_refused")
         if result == "busy":
             raise WeAccessError("The lock is busy", transient=True, not_sent=True)
         raise WeAccessError("No answer from the lock in time", transient=True)
 
     async def set_auto_lock(self, door_id: str, seconds: int) -> None:
-        await self._request("PUT", f"/door/{door_id}/auto-lock", json={"seconds": seconds})
+        try:
+            await self._request("PUT", f"/door/{door_id}/auto-lock", json={"seconds": seconds})
+        except WeAccessAuthError:
+            raise
+        except WeAccessError as err:
+            if self.account_mode and str(err) == "busy":
+                raise WeAccessError("The lock is busy", transient=True, not_sent=True, key="auto_lock_not_sent") from err
+            raise

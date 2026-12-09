@@ -42,7 +42,7 @@ blueprint:
 fields:
   name:
     name: Navn
-    description: Hvem koden er til. Tom = standardnavnet.
+    description: Hvem koden er til. Lad feltet stå tomt for at bruge standardnavnet.
     required: false
     selector:
       text:
@@ -66,7 +66,7 @@ sequence:
     response_variable: guest
   - variables:
       message: >-
-        Kode til {{ guest_name }}: {{ guest.code }}. Virker i dag
+        Kode til {{ guest_name }}: {{ guest.code }}. Virker i dag kl.
         {{ start_time[:5] }}-{{ end_time[:5] }}. Det kan tage et par minutter,
         før koden er sendt til låsen.
   - if:

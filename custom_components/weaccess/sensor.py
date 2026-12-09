@@ -36,7 +36,8 @@ async def async_setup_entry(
         stale = registry.async_get_entity_id("sensor", DOMAIN, f"{door_id}_guests")
         if stale:
             registry.async_remove(stale)
-    entities.append(WeAccessGuestAccesses(coordinator, entry.title))
+    if not coordinator.api.account_mode:  # no guest accesses for app accounts yet
+        entities.append(WeAccessGuestAccesses(coordinator, entry.title))
     async_add_entities(entities)
 
 

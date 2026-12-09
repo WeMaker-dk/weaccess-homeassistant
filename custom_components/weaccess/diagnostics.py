@@ -14,9 +14,20 @@ from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.core import HomeAssistant
 
 from . import WeAccessConfigEntry
-from .const import CONF_API_KEY, CONF_BASE_URL, CONF_PARTNER_KEY, OPT_CODE_HASH, OPT_CODE_SALT
+from .const import CONF_ACCOUNT_ID, CONF_API_KEY, CONF_BASE_URL, CONF_PARTNER_KEY, OPT_CODE_HASH, OPT_CODE_SALT
 
-TO_REDACT = {CONF_API_KEY, CONF_PARTNER_KEY, OPT_CODE_HASH, OPT_CODE_SALT}
+# "token" holds the app-account sign-in (access + refresh token): with it
+# anyone could control the locks. Account id and title (e-mail) are personal.
+TO_REDACT = {
+    CONF_API_KEY,
+    CONF_PARTNER_KEY,
+    OPT_CODE_HASH,
+    OPT_CODE_SALT,
+    CONF_ACCOUNT_ID,
+    "token",
+    "access_token",
+    "refresh_token",
+}
 
 
 def _without_url_login(data: dict[str, Any]) -> dict[str, Any]:
@@ -33,7 +44,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: WeAcces
     guests = coordinator.guests
     return {
         "entry": {
-            "title": entry.title,
+            "title": "**REDACTED**" if CONF_ACCOUNT_ID in entry.data else entry.title,
             "data": async_redact_data(_without_url_login(dict(entry.data)), TO_REDACT),
             "options": async_redact_data(dict(entry.options), TO_REDACT),
         },

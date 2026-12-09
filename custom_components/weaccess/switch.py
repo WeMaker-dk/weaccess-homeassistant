@@ -46,6 +46,8 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: WeAccessConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     coordinator = entry.runtime_data
+    if coordinator.api.account_mode:
+        return  # no passage schedules for app accounts yet
     async_add_entities(WeAccessPassageSchedule(coordinator, door_id) for door_id in coordinator.data)
 
 

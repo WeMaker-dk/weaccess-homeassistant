@@ -40,7 +40,7 @@
       "wrong_account": "That is a different WeAccess account. Sign in with the account this entry belongs to.",
       "invalid_auth": "Invalid credentials",
       "cannot_connect": "Could not reach WeAccess",
-      "oauth_error": "WeAccess sent an invalid answer. Try again.",
+      "oauth_error": "WeAccess sent an invalid response. Try again.",
       "oauth_failed": "The sign-in could not be completed. Try again.",
       "oauth_timeout": "WeAccess did not answer in time. Try again.",
       "oauth_unauthorized": "WeAccess refused the sign-in.",
@@ -121,7 +121,7 @@
         },
         "code": {
           "name": "PIN code",
-          "description": "Optional, 4-9 digits, not starting with 0. Left empty, WeAccess picks one."
+          "description": "Optional, 4-9 digits, not starting with 0. If left empty, WeAccess picks one."
         }
       }
     },
@@ -131,11 +131,11 @@
       "fields": {
         "entity_id": {
           "name": "Locks",
-          "description": "WeAccess locks the guest may open (same site)."
+          "description": "One of the locks the guest access applies to (used to find the right site)."
         },
         "guest_id": {
           "name": "Guest ID",
-          "description": "The guest_id returned when the access was created."
+          "description": "The ID you got when the guest access was created (also shown under Active guest accesses)."
         }
       }
     },
@@ -167,14 +167,14 @@
     },
     "remove_passage_time": {
       "name": "Remove passage time",
-      "description": "Removes one passage time. The id is shown on the lock passage schedule switch (#id).",
+      "description": "Removes one passage time. The number is shown on the lock's Passage schedule switch (#number).",
       "fields": {
         "entity_id": {
           "name": "Lock",
           "description": "The WeAccess lock the time belongs to."
         },
         "time_id": {
-          "name": "Time id",
+          "name": "Number",
           "description": "The number after # in the passage schedule list."
         }
       }
@@ -216,52 +216,52 @@
   },
   "exceptions": {
     "unlock_busy": {
-      "message": "It is not known whether unlocking went through: WeAccess, the gateway or the lock did not answer in time. Check the lock before trying again."
+      "message": "We don't know whether the door was unlocked: WeAccess, the gateway or the lock did not answer in time. Check the lock before trying again."
     },
     "unlock_failed": {
-      "message": "Unlocking was refused by WeAccess: {error}"
+      "message": "WeAccess could not unlock: {error}"
     },
     "lock_busy": {
-      "message": "It is not known whether locking went through: WeAccess, the gateway or the lock did not answer in time. Check the lock before trying again."
+      "message": "We don't know whether the door was locked: WeAccess, the gateway or the lock did not answer in time. Check the lock before trying again."
     },
     "lock_failed": {
-      "message": "Locking was refused by WeAccess: {error}"
+      "message": "WeAccess could not lock: {error}"
     },
     "auto_lock_busy": {
-      "message": "It is not known whether changing auto-lock went through: WeAccess, the gateway or the lock did not answer in time. Check the lock before trying again."
+      "message": "We don't know whether auto-lock was changed: WeAccess, the gateway or the lock did not answer in time. Check the lock before trying again."
     },
     "auto_lock_failed": {
-      "message": "Changing auto-lock was refused by WeAccess: {error}"
+      "message": "WeAccess could not change auto-lock: {error}"
     },
     "passage_schedule_busy": {
-      "message": "It is not known whether changing the passage schedule went through: WeAccess, the gateway or the lock did not answer in time. Check the lock before trying again."
+      "message": "We don't know whether the passage schedule was changed: WeAccess, the gateway or the lock did not answer in time. Check the WeAccess app before trying again."
     },
     "passage_schedule_failed": {
-      "message": "Changing the passage schedule was refused by WeAccess: {error}"
+      "message": "WeAccess could not change the passage schedule: {error}"
     },
     "guest_create_busy": {
-      "message": "It is not known whether creating the guest access went through: WeAccess, the gateway or the lock did not answer in time. Check the lock before trying again."
+      "message": "We don't know whether the guest access was created: WeAccess, the gateway or the lock did not answer in time. Check the WeAccess app before trying again."
     },
     "guest_create_failed": {
-      "message": "Creating the guest access was refused by WeAccess: {error}"
+      "message": "WeAccess could not create the guest access: {error}"
     },
     "guest_delete_busy": {
-      "message": "It is not known whether deleting the guest access went through: WeAccess, the gateway or the lock did not answer in time. Check the lock before trying again."
+      "message": "We don't know whether the guest access was deleted: WeAccess, the gateway or the lock did not answer in time. Check the WeAccess app before trying again."
     },
     "guest_delete_failed": {
-      "message": "Deleting the guest access was refused by WeAccess: {error}"
+      "message": "WeAccess could not delete the guest access: {error}"
     },
     "passage_add_busy": {
-      "message": "It is not known whether adding the passage time went through: WeAccess, the gateway or the lock did not answer in time. Check the lock before trying again. Already created and active: {created}."
+      "message": "We don't know whether the passage time was added: WeAccess, the gateway or the lock did not answer in time. Check the WeAccess app before trying again. Already created and active: {created}."
     },
     "passage_add_failed": {
-      "message": "Adding the passage time was refused by WeAccess: {error} Already created and active: {created}."
+      "message": "WeAccess could not add the passage time: {error}. Already created and active: {created}."
     },
     "passage_remove_busy": {
-      "message": "It is not known whether removing the passage time went through: WeAccess, the gateway or the lock did not answer in time. Check the lock before trying again."
+      "message": "We don't know whether the passage time was removed: WeAccess, the gateway or the lock did not answer in time. Check the WeAccess app before trying again."
     },
     "passage_remove_failed": {
-      "message": "Removing the passage time was refused by WeAccess: {error}"
+      "message": "WeAccess could not remove the passage time: {error}"
     },
     "not_weaccess_lock": {
       "message": "{entity_id} is not a WeAccess lock."
@@ -276,7 +276,7 @@
       "message": "Choose at least one WeAccess lock."
     },
     "end_after_start": {
-      "message": "The end must be after the start."
+      "message": "The end time must be after the start time."
     },
     "whole_minutes": {
       "message": "Use whole minutes (HH:MM) for passage times."
@@ -291,7 +291,7 @@
       "message": "There is no passage time #{time_id} on this lock."
     },
     "closed_days_web": {
-      "message": "Closed days are managed on weaccess.net."
+      "message": "Closed days can only be changed on weaccess.net."
     },
     "wrong_code": {
       "message": "Wrong or missing code. The door was not unlocked."
@@ -301,6 +301,21 @@
     },
     "lock_not_sent": {
       "message": "The lock is busy, so nothing was sent. Try again in a moment."
+    },
+    "account_not_supported": {
+      "message": "Not available yet when you are signed in with a WeAccess app account."
+    },
+    "unlock_refused": {
+      "message": "The lock refused to unlock. Check the lock in the WeAccess app."
+    },
+    "lock_refused": {
+      "message": "The lock refused to lock. Check the lock in the WeAccess app."
+    },
+    "no_gateway": {
+      "message": "The lock has no gateway, so it cannot be controlled from here."
+    },
+    "auto_lock_not_sent": {
+      "message": "The lock is busy, so auto-lock was not changed. Try again in a moment."
     }
   }
 }
