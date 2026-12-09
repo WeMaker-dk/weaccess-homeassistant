@@ -72,6 +72,14 @@
         "name": "Low battery"
       }
     },
+    "button": {
+      "unlock": {
+        "name": "Unlock"
+      },
+      "lock": {
+        "name": "Lock"
+      }
+    },
     "event": {
       "activity": {
         "name": "Activity",

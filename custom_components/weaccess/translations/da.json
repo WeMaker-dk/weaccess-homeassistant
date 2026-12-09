@@ -72,6 +72,14 @@
         "name": "Lavt batteri"
       }
     },
+    "button": {
+      "unlock": {
+        "name": "Lås op"
+      },
+      "lock": {
+        "name": "Lås"
+      }
+    },
     "event": {
       "activity": {
         "name": "Aktivitet",

@@ -72,6 +72,14 @@
         "name": "Lågt batteri"
       }
     },
+    "button": {
+      "unlock": {
+        "name": "Lås upp"
+      },
+      "lock": {
+        "name": "Lås"
+      }
+    },
     "event": {
       "activity": {
         "name": "Aktivitet",
