@@ -1,4 +1,4 @@
-# Managed by the WeAccess integration. Delete this line to keep your own changes.
+# Installed by the WeAccess integration. Updated with it until you edit this file.
 blueprint:
   name: "WeAccess: Besked når en dør låses op"
   description: >-

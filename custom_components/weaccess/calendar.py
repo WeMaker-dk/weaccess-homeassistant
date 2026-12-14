@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone, tzinfo
 import logging
-from zoneinfo import ZoneInfo
 
 from homeassistant.components.calendar import CalendarEntity, CalendarEvent
 from homeassistant.core import HomeAssistant
@@ -14,7 +13,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
-from . import WeAccessConfigEntry, WeAccessCoordinator
+from . import WeAccessConfigEntry, WeAccessCoordinator, async_zone
 from .api import Door, GuestAccess, PassageDay, WeAccessAuthError, WeAccessError
 from .entity import site_device
 
@@ -63,11 +62,8 @@ def _guest_event(g: GuestAccess) -> CalendarEvent | None:
     )
 
 
-def passage_events(door_id: str, door: Door, tz_name: str | None, days: list[PassageDay]) -> list[CalendarEvent]:
-    try:
-        tz = ZoneInfo(tz_name) if tz_name else dt_util.get_default_time_zone()
-    except (KeyError, ValueError):
-        tz = dt_util.get_default_time_zone()
+def passage_events(door_id: str, door: Door, tz: tzinfo, days: list[PassageDay]) -> list[CalendarEvent]:
+    """Passage days as events. tz comes from async_zone (no disk reads here)."""
     out: list[CalendarEvent] = []
     for d in days:
         try:
@@ -109,9 +105,9 @@ class WeAccessAccessCalendar(CoordinatorEntity[WeAccessCoordinator], CalendarEnt
             if g.status != "cancelled" and (ev := _guest_event(g)) is not None
         ]
         doors = self.coordinator.data or {}
-        for door_id, (tz_name, days) in self.coordinator.passage_soon.items():
+        for door_id, (tz, days) in self.coordinator.passage_soon.items():
             if door_id in doors:
-                candidates.extend(passage_events(door_id, doors[door_id], tz_name, days))
+                candidates.extend(passage_events(door_id, doors[door_id], tz, days))
         upcoming = [ev for ev in candidates if ev.end > now]
         return min(upcoming, key=lambda ev: ev.start, default=None)
 
@@ -165,7 +161,7 @@ class WeAccessAccessCalendar(CoordinatorEntity[WeAccessCoordinator], CalendarEnt
                 except WeAccessError as err:
                     _LOGGER.debug("Passage schedule for %s unavailable: %s", door_id, err)
                     return []
-            return passage_events(door_id, doors[door_id], tz_name, days)
+            return passage_events(door_id, doors[door_id], await async_zone(tz_name), days)
 
         results = await asyncio.gather(*(fetch(d, a, b) for d in doors for a, b in chunks))
         return [ev for evs in results for ev in evs if ev.end > start_date and ev.start < end_date]

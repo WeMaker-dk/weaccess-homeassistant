@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-from datetime import datetime, time, timedelta
+from datetime import datetime, time, timedelta, tzinfo
 import json
 import logging
 from pathlib import Path
-import shutil
 from typing import Any
 
 import aiohttp
@@ -22,12 +21,14 @@ from homeassistant.helpers import (
     device_registry as dr,
     entity_registry as er,
 )
+from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
+from .blueprint_install import install_blueprints
 from .api import Door, DoorEvent, GuestAccess, PassageDay, WeAccessApi, WeAccessAuthError, WeAccessError
 from .errors import api_error, invalid
 from .hold import UnlockHoldManager, next_occurrence
@@ -75,7 +76,23 @@ EVENT_OVERLAP = timedelta(hours=1)
 PASSAGE_SOON_REFRESH = timedelta(minutes=30)
 ARRIVAL_SLACK = timedelta(minutes=5)
 ARRIVED_KEEP = timedelta(days=60)
-BLUEPRINT_MARKER = "# Managed by the WeAccess integration"
+
+
+async def async_zone(tz_name: str | None) -> tzinfo:
+    """A door's time zone (from the API) without blocking the event loop.
+
+    The first lookup of a name reads the zone database from disk, so it
+    goes through Home Assistant's executor-backed helper. Unknown or
+    missing names fall back to Home Assistant's own time zone.
+    """
+    if tz_name:
+        try:
+            zone = await dt_util.async_get_time_zone(tz_name)
+        except (ValueError, OSError):
+            zone = None
+        if zone is not None:
+            return zone
+    return dt_util.get_default_time_zone()
 
 
 def _aware(value: str) -> datetime | None:
@@ -128,7 +145,7 @@ class WeAccessCoordinator(DataUpdateCoordinator[dict[str, Door]]):
         self.site_id = api.site_id
         # Passage days for today and tomorrow per door (for the calendar's
         # current/next event), refreshed at most every PASSAGE_SOON_REFRESH.
-        self.passage_soon: dict[str, tuple[str | None, list[PassageDay]]] = {}
+        self.passage_soon: dict[str, tuple[tzinfo, list[PassageDay]]] = {}
         self._passage_soon_at: datetime | None = None
         self._passage_soon_key: tuple[tuple[str, str, bool | None], ...] = ()
         # Guest accesses whose code has opened a door (EVENT_GUEST_ARRIVED
@@ -245,14 +262,15 @@ class WeAccessCoordinator(DataUpdateCoordinator[dict[str, Door]]):
         ):
             return
         today = dt_util.now().date()
-        soon: dict[str, tuple[str | None, list[PassageDay]]] = {}
+        soon: dict[str, tuple[tzinfo, list[PassageDay]]] = {}
         for door_id, door in doors.items():
             if not door.passage_enabled or door.passage_windows == 0:
                 continue
             try:
-                soon[door_id] = await self.api.passage_days(
+                tz_name, days = await self.api.passage_days(
                     door_id, (today - timedelta(days=1)).isoformat(), (today + timedelta(days=2)).isoformat()
                 )
+                soon[door_id] = (await async_zone(tz_name), days)
             except WeAccessAuthError:
                 raise
             except WeAccessError as err:
@@ -406,39 +424,21 @@ def _resolve_doors(hass: HomeAssistant, entity_ids: list[str]) -> tuple[WeAccess
     return entry, door_ids
 
 
-def _install_blueprints(source: Path, target_root: Path) -> None:
-    """Copy the bundled blueprints into the config folder.
-
-    A file is written when missing, or replaced when it still carries our
-    marker line; remove the marker to keep your own edits. Marked files
-    no longer bundled are removed.
-    """
-    bundled = {p.relative_to(source) for p in source.rglob("*.yaml")}
-    # Remove our own files that a newer version no longer ships.
-    for folder in (target_root / "automation" / DOMAIN, target_root / "script" / DOMAIN):
-        for old in folder.glob("*.yaml") if folder.is_dir() else []:
-            if old.relative_to(target_root) not in bundled and old.read_text(encoding="utf-8").startswith(BLUEPRINT_MARKER):
-                old.unlink()
-    for src in source.rglob("*.yaml"):
-        dst = target_root / src.relative_to(source)
-        new = src.read_text(encoding="utf-8")
-        if dst.exists():
-            old = dst.read_text(encoding="utf-8")
-            if old == new or not old.startswith(BLUEPRINT_MARKER):
-                continue
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        tmp = dst.with_suffix(".tmp")
-        tmp.write_text(new, encoding="utf-8")
-        shutil.move(tmp, dst)
-
-
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     # Built-in sign-in with a WeAccess app account (no credentials to enter).
     await async_ensure_implementation(hass)
+    store: Store[dict[str, str]] = Store(hass, 1, f"{DOMAIN}.blueprints")
     try:
-        await hass.async_add_executor_job(
-            _install_blueprints, Path(__file__).parent / "blueprints", Path(hass.config.path("blueprints"))
+        loaded = await store.async_load()
+        installed = {str(k): str(v) for k, v in loaded.items()} if isinstance(loaded, dict) else {}
+        record = await hass.async_add_executor_job(
+            install_blueprints,
+            Path(__file__).parent / "blueprints",
+            Path(hass.config.path("blueprints")),
+            installed,
         )
+        if record != installed:
+            await store.async_save(record)
     except OSError as err:
         _LOGGER.warning("Could not install the WeAccess blueprints: %s", err)
 
@@ -459,9 +459,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         except WeAccessError as err:
             raise api_error("guest_create", err) from err
         await entry.runtime_data.async_request_refresh()
+        # The PIN is never returned: whoever calls this already chose it.
         return {
             "guest_id": res.get("visitId"),
-            "code": res.get("code"),
             "valid_from": res.get("validFrom"),
             "valid_to": res.get("validTo"),
         }
@@ -531,7 +531,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         finally:
             await entry.runtime_data.async_request_refresh()
 
-    hass.services.async_register(
+    # Who can open the doors: administrators only.
+    async_register_admin_service(
+        hass,
         DOMAIN,
         SERVICE_ADD_PASSAGE,
         add_passage,
@@ -577,7 +579,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             }
         ),
     )
-    hass.services.async_register(
+    # Who can open the doors: administrators only.
+    async_register_admin_service(
+        hass,
         DOMAIN,
         SERVICE_REMOVE_PASSAGE,
         remove_passage,
@@ -588,7 +592,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             }
         ),
     )
-    hass.services.async_register(
+    # Who can open the doors: administrators only.
+    async_register_admin_service(
+        hass,
         DOMAIN,
         SERVICE_CREATE_GUEST,
         create_guest,
@@ -603,7 +609,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         ),
         supports_response=SupportsResponse.OPTIONAL,
     )
-    hass.services.async_register(
+    # Who can open the doors: administrators only.
+    async_register_admin_service(
+        hass,
         DOMAIN,
         SERVICE_DELETE_GUEST,
         delete_guest,

@@ -14,10 +14,14 @@ Control your WeAccess smart locks from Home Assistant.
 - Lock with separate **Lock** and **Unlock** buttons
 - Battery, low battery and gateway connection
 - Auto-lock time
-- **Keep unlocked** until a time you choose (default 16:00): auto-lock off, unlocked once, locked again at the time
+- **Keep unlocked** until a time you choose (default 16:00): auto-lock off, unlocked once, locked again at the time. Home Assistant must be running at that time to lock the door; until it has, auto-lock stays off.
 - **Activity:** unlocks, locks, failed attempts and, for locks with a door sensor, door opened / closed
 - **Door** open/closed sensor for locks with a door sensor (app account)
-- Business / partner only: guest accesses, passage schedule and a calendar
+- Business / partner only: guest accesses, passage schedule and a calendar. The actions that change who can open a door (create / delete guest access, add / remove passage time) are for Home Assistant administrators only.
+
+## Blueprints
+
+Ready-made blueprints are copied to `blueprints/automation/weaccess` and `blueprints/script/weaccess` in your config folder. A file you edit is never overwritten; untouched files are updated with the integration.
 
 An unlock is never sent twice automatically. When the outcome is not known, Home Assistant says so and asks you to check the lock.
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.2 (2026-12-14)
+
+- Changes from the Home Assistant community review:
+  - Creating / deleting guest access and adding / removing passage times are now for administrators only.
+  - `create_guest_access` no longer returns the PIN code. Pass your own in `code`; the "Kode til i dag" blueprint now makes the code itself.
+  - Partner key and API key are masked while typed.
+  - Blueprints are never overwritten once you edit them; untouched ones are still updated.
+  - Door time zones are looked up without blocking Home Assistant.
+  - Diagnostics also hide the site ID and site name.
+
 ## 0.7.1 (2026-12-09)
 
 - App account: Activity now says who or what was used. `user_name` is the name of the code, key fob, fingerprint or app key as named in the WeAccess app. New attributes `credential` (pin, card, fingerprint, ...) and `credential_hint` (for example "··42" for a code without a name). The full code is never shown. Also on the `weaccess_event` bus event.

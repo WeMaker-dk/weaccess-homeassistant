@@ -30,7 +30,7 @@ Med WeAccess-integrationen kan du se och styra dina WeAccess-lås från Home Ass
 
 Varje lås får en egen enhet med knapparna **Lås** och **Lås upp**, **Batteri**, **Lågt batteri**, **Gateway**, **Autolås**, **Aktivitet** och **Dörr** (Öppen/Stängd) om låset har en dörrsensor.
 
-**Håll olåst** och **Håll olåst till** (standard 16:00): låser upp dörren en gång och håller den olåst till tiden. Autolås är avstängt under tiden. Vid tiden låses dörren och autolås återställs. Tryck **Lås** för att avsluta i förtid. Kan dörren inte låsas får du ett meddelande i Home Assistant.
+**Håll olåst** och **Håll olåst till** (standard 16:00): låser upp dörren en gång och håller den olåst till tiden. Autolås är avstängt under tiden. Vid tiden låses dörren och autolås återställs. Tryck **Lås** för att avsluta i förtid. Kan dörren inte låsas får du ett meddelande i Home Assistant. Home Assistant måste vara igång vid tiden för att låsa dörren; tills dess är autolås avstängt.
 
 ## 4. Bra att veta
 

@@ -122,7 +122,7 @@
   "services": {
     "create_guest_access": {
       "name": "Create guest access",
-      "description": "Gives a guest a temporary PIN code on the chosen locks.",
+      "description": "Gives a guest a temporary PIN code on the chosen locks. Administrators only.",
       "fields": {
         "entity_id": {
           "name": "Locks",
@@ -142,13 +142,13 @@
         },
         "code": {
           "name": "PIN code",
-          "description": "Optional, 4-9 digits, not starting with 0. If left empty, WeAccess picks one."
+          "description": "Optional, 4-9 digits, not starting with 0. If left empty, WeAccess picks one and it is only shown on weaccess.net, not in Home Assistant."
         }
       }
     },
     "delete_guest_access": {
       "name": "Delete guest access",
-      "description": "Removes a guest access before it expires.",
+      "description": "Removes a guest access before it expires. Administrators only.",
       "fields": {
         "entity_id": {
           "name": "Locks",
@@ -162,7 +162,7 @@
     },
     "add_passage_time": {
       "name": "Add passage time",
-      "description": "Keeps the door unlocked in a time window, on chosen weekdays or one date. Stored in the lock, so it works without Home Assistant.",
+      "description": "Keeps the door unlocked in a time window, on chosen weekdays or one date. Stored in the lock, so it works without Home Assistant. Administrators only.",
       "fields": {
         "entity_id": {
           "name": "Locks",
@@ -188,7 +188,7 @@
     },
     "remove_passage_time": {
       "name": "Remove passage time",
-      "description": "Removes one passage time. The number is shown on the lock's Passage schedule switch (#number).",
+      "description": "Removes one passage time. The number is shown on the lock's Passage schedule switch (#number). Administrators only.",
       "fields": {
         "entity_id": {
           "name": "Lock",

@@ -42,15 +42,18 @@ from .const import (
     OPT_REQUIRE_CODE,
 )
 
+# Keys are masked while typed.
+SECRET = selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD))
+
 SCHEMA = vol.Schema(
     {
         vol.Required(CONF_SITE_ID): str,
-        vol.Required(CONF_PARTNER_KEY): str,
-        vol.Required(CONF_API_KEY): str,
+        vol.Required(CONF_PARTNER_KEY): SECRET,
+        vol.Required(CONF_API_KEY): SECRET,
         vol.Optional(CONF_BASE_URL, default=DEFAULT_BASE_URL): str,
     }
 )
-REAUTH_SCHEMA = vol.Schema({vol.Required(CONF_PARTNER_KEY): str, vol.Required(CONF_API_KEY): str})
+REAUTH_SCHEMA = vol.Schema({vol.Required(CONF_PARTNER_KEY): SECRET, vol.Required(CONF_API_KEY): SECRET})
 NEW_CODE = "new_code"
 
 

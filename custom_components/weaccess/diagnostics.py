@@ -14,11 +14,21 @@ from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.core import HomeAssistant
 
 from . import WeAccessConfigEntry
-from .const import CONF_ACCOUNT_ID, CONF_API_KEY, CONF_BASE_URL, CONF_PARTNER_KEY, OPT_CODE_HASH, OPT_CODE_SALT
+from .const import (
+    CONF_ACCOUNT_ID,
+    CONF_API_KEY,
+    CONF_BASE_URL,
+    CONF_PARTNER_KEY,
+    CONF_SITE_ID,
+    OPT_CODE_HASH,
+    OPT_CODE_SALT,
+)
 
 # "token" holds the app-account sign-in (access + refresh token): with it
-# anyone could control the locks. Account id and title (e-mail) are personal.
+# anyone could control the locks. Account id and title (e-mail or site
+# name) are personal; the site id says which business it is.
 TO_REDACT = {
+    CONF_SITE_ID,
     CONF_API_KEY,
     CONF_PARTNER_KEY,
     OPT_CODE_HASH,
@@ -44,7 +54,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: WeAcces
     guests = coordinator.guests
     return {
         "entry": {
-            "title": "**REDACTED**" if CONF_ACCOUNT_ID in entry.data else entry.title,
+            "title": "**REDACTED**",
             "data": async_redact_data(_without_url_login(dict(entry.data)), TO_REDACT),
             "options": async_redact_data(dict(entry.options), TO_REDACT),
         },
@@ -64,7 +74,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: WeAcces
             for g in guests
         ],
         "passage_soon": {
-            door_id: {"time_zone": tz, "days": [asdict(d) for d in days]}
+            door_id: {"time_zone": str(tz), "days": [asdict(d) for d in days]}
             for door_id, (tz, days) in coordinator.passage_soon.items()
         },
         "events": coordinator.diagnostics_events(),

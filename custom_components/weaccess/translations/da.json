@@ -122,7 +122,7 @@
   "services": {
     "create_guest_access": {
       "name": "Opret gæsteadgang",
-      "description": "Giver en gæst en midlertidig PIN-kode på de valgte låse.",
+      "description": "Giver en gæst en midlertidig PIN-kode på de valgte låse. Kun for administratorer.",
       "fields": {
         "entity_id": {
           "name": "Låse",
@@ -142,13 +142,13 @@
         },
         "code": {
           "name": "PIN-kode",
-          "description": "Valgfri. 4-9 cifre, må ikke starte med 0. Lad feltet stå tomt, så vælger WeAccess en kode."
+          "description": "Valgfri. 4-9 cifre, må ikke starte med 0. Lad feltet stå tomt, så vælger WeAccess en kode, som kun vises på weaccess.net og ikke i Home Assistant."
         }
       }
     },
     "delete_guest_access": {
       "name": "Slet gæsteadgang",
-      "description": "Fjerner en gæsteadgang før den udløber.",
+      "description": "Fjerner en gæsteadgang før den udløber. Kun for administratorer.",
       "fields": {
         "entity_id": {
           "name": "Låse",
@@ -162,7 +162,7 @@
     },
     "add_passage_time": {
       "name": "Tilføj passagetid",
-      "description": "Holder døren ulåst i et tidsrum, på valgte ugedage eller én dato. Gemmes i låsen, så det virker uden Home Assistant.",
+      "description": "Holder døren ulåst i et tidsrum, på valgte ugedage eller én dato. Gemmes i låsen, så det virker uden Home Assistant. Kun for administratorer.",
       "fields": {
         "entity_id": {
           "name": "Låse",
@@ -188,7 +188,7 @@
     },
     "remove_passage_time": {
       "name": "Fjern passagetid",
-      "description": "Fjerner én passagetid. Nummeret står på låsens kontakt Passageskema (#nummer).",
+      "description": "Fjerner én passagetid. Nummeret står på låsens kontakt Passageskema (#nummer). Kun for administratorer.",
       "fields": {
         "entity_id": {
           "name": "Lås",

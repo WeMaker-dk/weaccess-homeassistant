@@ -122,7 +122,7 @@
   "services": {
     "create_guest_access": {
       "name": "Skapa gäståtkomst",
-      "description": "Ger en gäst en tillfällig PIN-kod på de valda låsen.",
+      "description": "Ger en gäst en tillfällig PIN-kod på de valda låsen. Endast för administratörer.",
       "fields": {
         "entity_id": {
           "name": "Lås",
@@ -142,13 +142,13 @@
         },
         "code": {
           "name": "PIN-kod",
-          "description": "Valfri, 4-9 siffror, får inte börja med 0. Lämna tomt så väljer WeAccess en kod."
+          "description": "Valfri, 4-9 siffror, får inte börja med 0. Lämna tomt så väljer WeAccess en kod som bara visas på weaccess.net, inte i Home Assistant."
         }
       }
     },
     "delete_guest_access": {
       "name": "Ta bort gäståtkomst",
-      "description": "Tar bort en gäståtkomst innan den löper ut.",
+      "description": "Tar bort en gäståtkomst innan den löper ut. Endast för administratörer.",
       "fields": {
         "entity_id": {
           "name": "Lås",
@@ -162,7 +162,7 @@
     },
     "add_passage_time": {
       "name": "Lägg till passagetid",
-      "description": "Håller dörren olåst under en tid, på valda veckodagar eller ett datum. Sparas i låset, så det fungerar utan Home Assistant.",
+      "description": "Håller dörren olåst under en tid, på valda veckodagar eller ett datum. Sparas i låset, så det fungerar utan Home Assistant. Endast för administratörer.",
       "fields": {
         "entity_id": {
           "name": "Lås",
@@ -188,7 +188,7 @@
     },
     "remove_passage_time": {
       "name": "Ta bort passagetid",
-      "description": "Tar bort en passagetid. Numret står på låsets brytare Passageschema (#nummer).",
+      "description": "Tar bort en passagetid. Numret står på låsets brytare Passageschema (#nummer). Endast för administratörer.",
       "fields": {
         "entity_id": {
           "name": "Lås",

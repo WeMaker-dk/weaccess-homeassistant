@@ -33,7 +33,7 @@ Bruger du Home Assistant uden for dit hjemmenetværk eller får du en fejl om ad
 Hver lås får sin egen enhed med:
 
 - Knapperne **Lås** og **Lås op**. Mens WeAccess taler med låsen, står der "Låser op...".
-- **Hold ulåst** og **Hold ulåst til** (standard 16:00): låser døren op én gang og holder den ulåst til tidspunktet. Auto-lås er slået fra imens. På tidspunktet låses døren, og auto-lås sættes tilbage. Tryk **Lås** for at stoppe før tid. Kan døren ikke låses, får du en besked i Home Assistant.
+- **Hold ulåst** og **Hold ulåst til** (standard 16:00): låser døren op én gang og holder den ulåst til tidspunktet. Auto-lås er slået fra imens. På tidspunktet låses døren, og auto-lås sættes tilbage. Tryk **Lås** for at stoppe før tid. Kan døren ikke låses, får du en besked i Home Assistant. Home Assistant skal køre på tidspunktet for at låse døren; indtil da er auto-lås slået fra.
 - **Batteri**, **Lavt batteri** og **Gateway** (forbindelse).
 - **Auto-lås** (sekunder).
 - **Aktivitet**: låst op, låst, mislykkede forsøg og dør åbnet/lukket.
@@ -41,7 +41,7 @@ Hver lås får sin egen enhed med:
 
 Ønsker du, at oplåsning kræver en kode i Home Assistant, så gå til **Indstillinger > Enheder og tjenester > WeAccess > Konfigurer**.
 
-Færdige automationer ligger under **Blueprints** (Indstillinger > Automatiseringer og scener) (fx besked ved oplåsning og besked ved lavt batteri).
+Færdige automationer ligger under **Blueprints** (Indstillinger > Automatiseringer og scener) (fx besked ved oplåsning og besked ved lavt batteri). Filerne ligger i `blueprints/automation/weaccess` og `blueprints/script/weaccess`. Retter du i en af dem, bliver den ikke overskrevet; de andre opdateres med integrationen.
 
 ## 4. Godt at vide
 

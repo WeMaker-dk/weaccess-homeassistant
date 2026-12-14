@@ -105,11 +105,11 @@ class WeAccessPassageSchedule(WeAccessDoorEntity, SwitchEntity):
         soon = self.coordinator.passage_soon.get(self._door_id)
         if soon is None:
             return None
-        tz_name, days = soon
+        tz, days = soon
         now = dt_util.now()
         return any(
             ev.start - PASSAGE_MARGIN <= now < ev.end + PASSAGE_MARGIN
-            for ev in passage_events(self._door_id, door, tz_name, days)
+            for ev in passage_events(self._door_id, door, tz, days)
         )
 
     async def _set(self, enabled: bool) -> None:
