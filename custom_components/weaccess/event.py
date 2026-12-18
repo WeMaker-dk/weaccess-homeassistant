@@ -41,7 +41,6 @@ class WeAccessDoorActivity(WeAccessDoorEntity, EventEntity):
                     "user_name": e.user_name,
                     "guest_id": e.guest_id,
                     "credential": e.credential,
-                    "credential_hint": e.credential_hint,
                     "at": e.at,
                 },
             )

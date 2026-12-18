@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.3 (2026-12-18)
+
+- No part of a PIN code is exposed any more: the masked code fragment on activity events and the `weaccess_event` bus event is removed. `user_name` and `credential` (the kind) stay.
+
 ## 0.7.2 (2026-12-14)
 
 - Changes from the Home Assistant community review:
@@ -12,7 +16,7 @@
 
 ## 0.7.1 (2026-12-09)
 
-- App account: Activity now says who or what was used. `user_name` is the name of the code, key fob, fingerprint or app key as named in the WeAccess app. New attributes `credential` (pin, card, fingerprint, ...) and `credential_hint` (for example "··42" for a code without a name). The full code is never shown. Also on the `weaccess_event` bus event.
+- App account: Activity now says who or what was used. `user_name` is the name of the code, key fob, fingerprint or app key as named in the WeAccess app. New attribute `credential` (pin, card, fingerprint, ...). Also on the `weaccess_event` bus event.
 
 ## 0.7.0 (2026-12-09)
 
