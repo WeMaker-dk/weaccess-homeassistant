@@ -27,7 +27,7 @@ An unlock is never sent twice automatically. When the outcome is not known, Home
 
 ## Install
 
-1. In **HACS**, search for **WeAccess**. Not listed yet? Open the three dots > **Custom repositories**, add `https://github.com/WeMaker-dk/weaccess-homeassistant` as type **Integration**.
+1. Open **Marketplace** (Home Assistant 2026.11 or newer) or **HACS** (older versions) and search for **WeAccess**.
 2. Open **WeAccess** > **Download**, then restart Home Assistant.
 3. Manual alternative: copy `custom_components/weaccess` into `config/custom_components` and restart.
 

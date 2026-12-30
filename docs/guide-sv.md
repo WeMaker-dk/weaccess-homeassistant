@@ -5,15 +5,14 @@ Med WeAccess-integrationen kan du se och styra dina WeAccess-lås från Home Ass
 ## Det här behöver du
 
 - Home Assistant 2026.3 eller senare
-- HACS installerat i Home Assistant (se https://hacs.xyz)
+- På Home Assistant 2026.3 till och med 2026.10: HACS installerat (se https://hacs.xyz). Från 2026.11 är Marketplace inbyggt.
 - Ett WeAccess-konto i WeAccess-appen som äger låsen
 - Låsen måste ha en gateway för att kunna styras från Home Assistant
 
 ## 1. Installera integrationen
 
-1. Öppna **HACS** i Home Assistant.
+1. Öppna **Marketplace** (eller **HACS** på äldre versioner) i Home Assistant.
 2. Sök efter **WeAccess**.
-   - Hittar du den inte: tryck på de tre prickarna uppe till höger > **Anpassade repositories**. Klistra in `https://github.com/WeMaker-dk/weaccess-homeassistant`, välj typen **Integration** och tryck **Lägg till**.
 3. Öppna **WeAccess** och tryck **Ladda ner**.
 4. Starta om Home Assistant: **Inställningar > System >** strömikonen **> Starta om Home Assistant**.
 
