@@ -47,7 +47,8 @@ def _guest_event(g: GuestAccess) -> CalendarEvent | None:
     end = _parse_instant(g.valid_to)
     if start is None or end is None or end <= start:
         return None
-    lines = [f"Code: {g.code_masked}" if g.code_masked else "Code: hidden"]
+    # No part of the PIN: entity attributes are readable by every user.
+    lines: list[str] = []
     for d in g.doors:
         on_lock = {True: "on the lock", False: "not on the lock yet"}.get(d.on_lock, "status unknown")
         lines.append(f"{d.door_name}: {on_lock}")

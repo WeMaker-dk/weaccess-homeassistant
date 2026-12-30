@@ -75,7 +75,6 @@ def guest_rows(guests: list[GuestAccess], door_id: str | None = None) -> list[di
         rows.append(
             {
                 "name": g.name,
-                "code": g.code_masked,
                 "status": g.status,
                 "from": _local_text(g.valid_from),
                 "to": _local_text(g.valid_to),

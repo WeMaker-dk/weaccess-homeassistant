@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from urllib.parse import quote
+import re
 import time
 
 import aiohttp
@@ -33,6 +34,17 @@ from homeassistant.helpers.config_entry_oauth2_flow import OAuth2Session
 
 # 403 texts that mean the partner keys or site are refused (a door-level 403,
 # e.g. a shared door, is an ordinary error and must not ask for new keys).
+# The kinds the API sends in "credential"; anything else is dropped, so
+# no other value (such as a code) can reach entity attributes.
+CREDENTIAL_KINDS = frozenset({"pin", "card", "fingerprint", "wristband", "face", "palm"})
+_DIGIT_RUN = re.compile(r"\d{4,}")
+
+
+def _scrub(text: str) -> str:
+    """Server error text without long digit runs (it could echo a PIN)."""
+    return _DIGIT_RUN.sub("****", text)
+
+
 PARTNER_KEY_REFUSALS = frozenset(
     {
         "siteId is not enabled for this partner",
@@ -95,7 +107,6 @@ class GuestDoor:
 class GuestAccess:
     visit_id: str
     name: str
-    code_masked: str | None
     valid_from: str
     valid_to: str
     status: str
@@ -228,10 +239,13 @@ class WeAccessApi:
                     # The keys themselves (not one door) are refused.
                     raise WeAccessAuthError(str(error_text))
                 if resp.status == 404:
-                    raise WeAccessNotFoundError(str(error_text or "HTTP 404"))
+                    raise WeAccessNotFoundError(_scrub(str(error_text or "HTTP 404")))
                 if resp.status >= 400:
                     msg = (data.get("error") or data.get("result")) if isinstance(data, dict) else None
-                    raise WeAccessError(msg or f"HTTP {resp.status}", transient=resp.status in (429, 502, 503, 504))
+                    raise WeAccessError(
+                        _scrub(str(msg)) if msg else f"HTTP {resp.status}",
+                        transient=resp.status in (429, 502, 503, 504),
+                    )
                 if data is None:
                     # 2xx without a body: the call went through; do not report
                     # a failure the user might "fix" by sending it again.
@@ -369,7 +383,7 @@ class WeAccessApi:
                     success=bool(e.get("success", True)),
                     user_name=e.get("userName") if isinstance(e.get("userName"), str) else None,
                     guest_id=str(e["guestId"]) if e.get("guestId") else None,
-                    credential=e.get("credential") if isinstance(e.get("credential"), str) else None,
+                    credential=c if isinstance(c := e.get("credential"), str) and c in CREDENTIAL_KINDS else None,
                 )
             )
         latest = data.get("latestAt")
@@ -415,7 +429,6 @@ class WeAccessApi:
                 GuestAccess(
                     visit_id=str(v["visitId"]),
                     name=str(v.get("name") or ""),
-                    code_masked=v.get("codeMasked") if isinstance(v.get("codeMasked"), str) else None,
                     valid_from=str(v.get("validFrom") or ""),
                     valid_to=str(v.get("validTo") or ""),
                     status=str(v.get("status") or "unknown"),

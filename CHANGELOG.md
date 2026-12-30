@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.4 (2026-12-30)
+
+- Business / partner: the masked guest PIN is no longer put in the guest accesses sensor or in the calendar event description. (Older history in the recorder can still hold it until it is purged.)
+- "Kode til i dag" only sends the code to the chosen phone, never to a notification every user can read. Without a phone it creates no code and says so.
+- Long digit runs are removed from WeAccess error texts before they are shown or logged, and `credential` only ever holds a known kind (pin, card, fingerprint, wristband, face, palm).
+
 ## 0.7.3 (2026-12-18)
 
 - No part of a PIN code is exposed any more: the masked code fragment on activity events and the `weaccess_event` bus event is removed. `user_name` and `credential` (the kind) stay.
